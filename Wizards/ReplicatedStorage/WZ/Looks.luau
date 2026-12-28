@@ -210,6 +210,7 @@ function L.apply(char, look)
 		local k = math.min(1.25, 0.84 / math.max(c.R, c.G, c.B)) -- les blonds et les blancs gardent leurs détails en plein soleil
 		h.SurfaceAppearance.Color = Color3.new(c.R * k, c.G * k, c.B * k)
 		h:SetAttribute("LookPart", true)
+		h:SetAttribute("Style", hair.mesh) -- la fumée a une version découpée de chaque coupe
 		h.CFrame = head.CFrame * (src:GetAttribute("Offset") or CFrame.identity)
 		local w = Instance.new("WeldConstraint")
 		w.Part0, w.Part1 = head, h

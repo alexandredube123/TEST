@@ -216,6 +216,12 @@ Combat.OnServerEvent:Connect(function(player, what, a, b, c)
 		if s.stun > now or now - s.dodgeAt < Cfg.Parkour.Dodge.cooldown - 0.15 then return end
 		s.dodgeAt, s.dodgeUntil = now, now + Cfg.Parkour.Dodge.safe
 		s.pending, s.busy, s.parryUntil = nil, 0, 0 -- l'esquive annule un sort pas encore parti
+	elseif what == "Roll" then -- deuxième appui juste après une esquive
+		local R = Cfg.Parkour.Roll
+		if s.stun > now or s.rolledAt == s.dodgeAt or now - s.dodgeAt > R.window + 0.3 then return end
+		s.rolledAt = s.dodgeAt
+		s.dodgeUntil = now + R.safe
+		s.pending, s.busy, s.parryUntil = nil, 0, 0
 	elseif what == "Equip" then
 		if type(a) ~= "boolean" or s.armed == a or s.busy > now or s.lost then return end
 		s.armed = a

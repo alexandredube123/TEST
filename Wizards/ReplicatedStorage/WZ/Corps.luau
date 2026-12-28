@@ -14,10 +14,10 @@ local PI = math.pi
 local FADE = {
 	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
 	Slide = 0.13, SlideJump = 0.11, Vault = 0.13, Mantle = 0.12, WallUp = 0.07, Climb = 0.15, WallRunLeft = 0.16, WallRunRight = 0.16,
-	SmokeIn = 0.08, SmokeOut = 0.05, DodgeL = 0.08, DodgeR = 0.08, DodgeB = 0.08, DodgeF = 0.08,
+	SmokeIn = 0.08, SmokeOut = 0.05, DodgeL = 0.08, DodgeR = 0.08, DodgeB = 0.08, DodgeF = 0.08, Roll = 0.07,
 }
-local PLANTED = { Slide = true, SlideJump = true, Vault = true, Mantle = true, WallUp = true, Climb = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, SmokeOut = true, DodgeL = true, DodgeR = true, DodgeB = true, DodgeF = true } -- les jambes viennent du clip
-local FREE_LEGS = { WallUp = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true } -- acrobaties : elles suivent le torse exactement
+local PLANTED = { Slide = true, SlideJump = true, Vault = true, Mantle = true, WallUp = true, Climb = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, SmokeOut = true, DodgeL = true, DodgeR = true, DodgeB = true, DodgeF = true, Roll = true } -- les jambes viennent du clip
+local FREE_LEGS = { WallUp = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, Roll = true } -- acrobaties : elles suivent le torse exactement
 local ARM_LAG = { Vault = 0.08, SlideJump = 0.1, WallRunLeft = 0.1, WallRunRight = 0.1, Slide = 0.08 }
 local ONE_ARM = { Draw = true, Sheathe = true } -- en mouvement, seul le bras de la baguette fait le geste : le reste continue de courir
 local STANCES = { Idle = true, IdleFree = true, Combat = true }
@@ -424,6 +424,22 @@ local function step(rig, dt)
 		o.r, o.rv = (o.r + r * dt) * decay, (o.rv - r * omega * dt) * decay
 		pose[joint] *= CFrame.new(o.p) * fromVector(o.r)
 		if o.p.Magnitude < 0.002 and o.r.Magnitude < 0.002 and o.rv.Magnitude < 0.02 then rig.offsets[joint] = nil end
+	end
+
+	-- la baguette rangée repose sur la cuisse : quand la jambe avance, elle se relève au lieu d'entrer dedans
+	local hip = rig.char:FindFirstChild("WandHip")
+	local weld = hip and hip:FindFirstChildOfClass("Weld")
+	if weld and pose["Right Leg"] and motors["Right Leg"] then
+		local motor = motors["Right Leg"]
+		local leg = motor.C0 * pose["Right Leg"] * motor.C1:Inverse() -- dans le repère du torse
+		local from, need = Cfg.Hip.Position, 0.32 -- 0,32 radian : l'angle au repos
+		for _, y in { 1, 0.3, -0.4, -1 } do
+			local p = leg * Vector3.new(0.1, y, -0.5)
+			local below = from.Y - p.Y
+			if below > 0.15 then need = math.max(need, math.atan2(from.Z - p.Z + 0.12, below)) end
+		end
+		rig.wandUp = approach(rig.wandUp or 0.32, math.min(need, 1.35), if need > (rig.wandUp or 0.32) then 40 else 9, dt)
+		weld.C0 = CFrame.new(from) * CFrame.Angles(rig.wandUp - 0.32, 0, 0) * Cfg.Hip.Rotation
 	end
 
 	rig.before, rig.out, rig.dt = rig.out, pose, dt

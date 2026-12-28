@@ -1,5 +1,5 @@
 -- Parkour repris de Kagura : glissade, saut glissé, course sur les murs, escalade, saut de mur, rétablissement, obstacles.
--- Une seule action à la fois : me.move = nil | "Slide" | "SlideJump" | "Vault" | "Mantle" | "Climb" | "WallRun" | "Dodge"
+-- Une seule action à la fois : me.move = nil | "Slide" | "SlideJump" | "Vault" | "Mantle" | "Climb" | "WallRun" | "Dodge" | "Roll" | "Smoke"
 -- Le combat regarde me.move : pas de sort ni de garde pendant une action, tout reprend dès qu'elle finit.
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -479,7 +479,7 @@ local function wallRun(s, which, wall)
 		local x = time / W.time
 		local curve = 7 - 8 * x - 14 * x * x
 		local vertical = lift + (curve - lift) * math.min(time / 0.3, 1)
-		local pull = if hit then math.clamp((hit.Distance - (if out > 0 then 4 else 2.25)) * 9, -24, 18) else 8
+		local pull = if hit then math.clamp((hit.Distance - (if out > 0 then 4 else 2.32)) * 9, -24, 18) else 8
 		set(along * speed + Vector3.new(0, vertical, 0) - normal * pull, along, dt)
 		dt = RunService.PreSimulation:Wait()
 	end
@@ -597,6 +597,7 @@ function M.dodge(s)
 		if s.cur then s.cur:Stop(0) end
 	end
 	s.dodgeReady = now + P.Dodge.cooldown
+	s.dodgePress, s.rolled = now, false
 	s.enterCombat()
 	-- il regarde toujours là où regarde la caméra : c'est le geste qui change selon la direction, jamais le corps qui se tourne
 	local look = Decor.Flat(workspace.CurrentCamera.CFrame.LookVector) or s.root.CFrame.LookVector
@@ -644,6 +645,42 @@ local function stepDodge(s, dt)
 	end
 end
 
+---------------------------------------------------------------- roulade (Q deux fois) : l'esquive se transforme, il plonge et roule bien plus loin
+function M.roll(s)
+	local R, now = P.Roll, os.clock()
+	if not s or not alive(s) or s.rolled or now - (s.dodgePress or -9) > R.window or now < s.stun or (s.move and s.move ~= "Dodge") then return false end
+	s.rolled = true
+	local dir = wish() or s.dir or s.root.CFrame.LookVector
+	enter(s, "Roll")
+	s.hum.AutoRotate = false
+	play(s, "Roll")
+	s.dir, s.moveAt = dir, now
+	s.dodgeReady = now + R.cooldown
+	s.enterCombat()
+	Son.Play("Slide", s.root, 1.25)
+	Son.Puff(s.root.Position - UP * 2.8, -dir, 8)
+	Combat:FireServer("Roll")
+	return true
+end
+local function stepRoll(s, dt)
+	local R, t = P.Roll, os.clock() - s.moveAt
+	local want = wish()
+	if want then s.dir = turnToward(s.dir, want, math.rad(R.steer) * dt) end
+	s.push = s.dir
+	-- il plonge d'un coup, garde sa vitesse sur le dos, puis la rend à la course en se relevant
+	local x = math.clamp((t - R.time * 0.62) / (R.time * 0.38), 0, 1)
+	local last = if want then Cfg.Walk.sprint * 0.8 else 9
+	s.hum.WalkSpeed = R.speed + (last - R.speed) * x * x
+	-- le corps part toujours tête la première dans le sens de la roulade
+	s.root.CFrame = s.root.CFrame:Lerp(CFrame.lookAlong(s.root.Position, s.dir), 1 - math.exp(-30 * dt))
+	s.root.AssemblyAngularVelocity = Vector3.zero
+	if t > R.time then
+		if want then stop(s) end
+		carry, s.pacing = if want then last else 0, last
+		leave(s, token)
+	end
+end
+
 ---------------------------------------------------------------- fumée (E) : il disparaît dans un nuage noir et vole
 -- W suit la caméra, même vers le haut ; A, D et S aussi ; Espace monte. E encore : il se repose
 local function smoke()
@@ -669,7 +706,7 @@ local function smoke()
 	local velocity = root.AssemblyLinearVelocity
 	push.VectorVelocity, push.Parent, align.Parent = velocity, root, root
 	local began, dt, leapt = now, 1 / 60, false
-	while token == mine and alive(s) and not (s.smokeStop and os.clock() - began > 0.6) do
+	while token == mine and alive(s) and not (s.smokeStop and os.clock() - began > 0.75) do
 		local time = os.clock() - began
 		local cam = workspace.CurrentCamera.CFrame
 		local _, v = wish()
@@ -677,17 +714,17 @@ local function smoke()
 		if hum.Jump or UserInputService:IsKeyDown(Enum.KeyCode.Space) then target += UP * 0.8 end
 		local speed = if s.sprint then F.fast else F.speed
 		target = if target.Magnitude > 0.1 then target.Unit * speed else Vector3.new(0, 2.2 * math.sin(time * 2.2), 0) -- sans touche, il flotte sur place
-		if time < 0.24 then
-			target = velocity * 0.25 -- il se ramasse, bras croisés
-		elseif time < 0.56 then
-			target = target * 0.5 + UP * 36 -- puis il tourne sur lui-même et jaillit
+		if time < 0.5 then
+			target = velocity * FLAT * 0.9 + UP * 5 -- son corps se défait : il glisse sur son élan et quitte le sol
+		elseif time < 0.72 then
+			target = target * 0.7 + UP * 26 -- il n'est plus que fumée : il jaillit
 		end
-		if time > 0.24 and not leapt then
+		if time > 0.5 and not leapt then
 			leapt = true
 			Son.Puff(root.Position - UP * 2.8, Vector3.zero, 12)
 			Son.Play("Jump", root, 0.8)
 		end
-		velocity = velocity:Lerp(target, 1 - math.exp(-(if time < 0.56 then 12 else F.turn) * dt))
+		velocity = velocity:Lerp(target, 1 - math.exp(-(if time < 0.5 then 4 elseif time < 0.72 then 12 else F.turn) * dt))
 		push.VectorVelocity = velocity
 		local flat = Decor.Flat(velocity)
 		if flat and (velocity * FLAT).Magnitude > 4 then align.CFrame = CFrame.lookAlong(Vector3.zero, flat) end
@@ -761,6 +798,9 @@ function M.step(s, dt)
 	if s.move == "Dodge" then
 		stepDodge(s, dt)
 		return
+	elseif s.move == "Roll" then
+		stepRoll(s, dt)
+		return
 	end
 	hum.WalkSpeed = s.pacing
 	find(s)
@@ -771,7 +811,10 @@ function M.bind(ctx, current)
 	jumpAction.Pressed:Connect(onJump)
 	ctx:WaitForChild("Slide").Pressed:Connect(slide)
 	ctx:WaitForChild("Smoke").Pressed:Connect(smoke)
-	ctx:WaitForChild("Dodge").Pressed:Connect(function() M.dodge(current()) end)
+	ctx:WaitForChild("Dodge").Pressed:Connect(function()
+		local s = current()
+		if not M.roll(s) then M.dodge(s) end
+	end)
 	-- après les touches du joueur : l'esquive impose sa direction
 	RunService:BindToRenderStep("ParkourMove", Enum.RenderPriority.Input.Value + 1, function()
 		if me and me.push then me.hum:Move(me.push, false) end
@@ -780,7 +823,7 @@ function M.bind(ctx, current)
 	RunService.RenderStepped:Connect(function(dt)
 		if not me then return end
 		local k = 1 - math.exp(-9 * dt)
-		drop += ((if me.move == "Slide" then -1.5 elseif me.move == "Dodge" then -0.3 else 0) - drop) * k
+		drop += ((if me.move == "Slide" then -1.5 elseif me.move == "Roll" then -1.1 elseif me.move == "Dodge" then -0.3 else 0) - drop) * k
 		roll += ((if me.move == "WallRun" then side * P.WallRun.tilt else 0) - roll) * k
 		fov += (math.clamp((flatSpeed(me) - 14) * 0.5, 0, if me.move == "Smoke" then 18 else 11) - fov) * k * 0.6
 		me.hum.CameraOffset = Vector3.new(0, drop, 0)

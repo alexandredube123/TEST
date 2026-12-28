@@ -30,7 +30,7 @@ local C = {
 		Hit2 = id(73852908464166),
 		Parried = id(108664507288105),
 		-- sorts
-		CastDisarm = id(76691843605643),
+		CastDisarm = id(137356429053970),
 		-- parkour de Kagura et esquive (le saut, la chute et la réception sont faits par Corps)
 		Slide = id(134819039854943),
 		SlideJump = id(112937492336690),
@@ -46,6 +46,7 @@ local C = {
 		DodgeR = id(123340534536766),
 		DodgeB = id(138647214241359),
 		DodgeF = id(140244839779765),
+		Roll = id(89984651867681),
 	},
 
 	-- cast = moment où le sort part, len = durée avant le M1 suivant (secondes)
@@ -81,7 +82,7 @@ local C = {
 
 	-- sorts à apprendre. Mêmes champs que M1, plus : mana, cooldown, anim, color, et leur effet propre
 	Spells = {
-		Disarm = { name = "Exarmo", anim = "CastDisarm", cast = 0.36, len = 0.72, dmg = 4, speed = 92, radius = 0.85, size = 0.95, mana = 22, cooldown = 7, knock = 24, disarm = 3, color = Color3.fromRGB(226, 38, 44) }, -- disarm : secondes sans baguette
+		Disarm = { name = "Exarmo", anim = "CastDisarm", cast = 0.3, len = 0.74, dmg = 4, speed = 92, radius = 0.85, size = 0.95, mana = 22, cooldown = 7, knock = 24, disarm = 3, color = Color3.fromRGB(226, 38, 44) }, -- disarm : secondes sans baguette
 	},
 	Slots = { "Disarm" }, -- touche 1, 2, 3... (viendra du grimoire)
 	Parkour = {
@@ -95,12 +96,13 @@ local C = {
 		Mantle = 0.52, -- se hisser sur un rebord
 		Vault = { min = 0.34, max = 0.44 }, -- secondes pour passer. -- passer un obstacle (tout seul en sprintant, sinon avec Espace)
 		Dodge = { speed = 31, time = 0.42, steer = 430, cooldown = 1, safe = 0.3 }, -- steer = degrés par seconde : on peut courber l'esquive ; safe = secondes où les sorts passent à travers
+		Roll = { window = 0.35, speed = 37, time = 0.6, steer = 130, cooldown = 1.7, safe = 0.4 }, -- Q deux fois : roulade, plus loin que l'esquive. window : temps maximum entre les deux Q ; safe : secondes où les sorts passent à travers
 		Smoke = { speed = 62, fast = 88, turn = 3.4, cooldown = 0.8, keep = 0.75, land = 46 }, -- E : s'envoler en fumée. turn : plus c'est haut, plus il tourne serré
 	},
 	Walk = { base = 10, sprint = 27, attack = 9, parry = 8, stun = 4 },
 
 	-- la baguette rangée à la hanche droite : place de la main et direction, dans le repère du torse
-	Hip = CFrame.fromMatrix(Vector3.new(1.09, -0.74, -0.60), Vector3.xAxis, Vector3.new(0, -0.970, 0.242)),
+	Hip = CFrame.fromMatrix(Vector3.new(1.02, -0.74, -0.68), Vector3.new(0.9986, 0.0511, 0.0164), Vector3.new(0.0537, -0.9511, -0.3043)), -- pointe un peu vers l'avant ; Corps la relève quand la cuisse avance
 	DrawAt = 0.18, -- moment où la main l'attrape
 	SheatheAt = 0.44, -- moment où elle est rangée
 	DefaultWand = "StandardIssue",
