@@ -11,18 +11,18 @@ local L = {}
 L.Lists = {
 	-- visage : { name = "Calm", img = id(...), tint = id(...) }  (tint = partie grise à recolorer, facultatif)
 	Eyes = {
-		{ name = "Calm", img = id(120933792622963), tint = id(128902726360728) },
-		{ name = "Round", img = id(118635284481418), tint = id(88920100718542) },
-		{ name = "Sleepy", img = id(93190626441373), tint = id(115784130054279) },
-		{ name = "Sharp", img = id(114789292978548), tint = id(102663012029409) },
-		{ name = "Gentle", img = id(118882903931405), tint = id(116588674264558) },
-		{ name = "Tired", img = id(129287546711479), tint = id(81898102569946) },
-		{ name = "Startled", img = id(132590979072369), tint = id(104399283977207) },
-		{ name = "Cat", img = id(73864317376012), tint = id(78905829174933) },
-		{ name = "Sleepless", img = id(137605118210161), tint = id(114457721575615) },
-		{ name = "Old", img = id(86799661821958), tint = id(74778035188176) },
-		{ name = "Scarred", img = id(113255066966313), tint = id(119658008589911) },
-		{ name = "Pale", img = id(84099312838804) },
+		{ name = "Calm", img = id(110601688294072), tint = id(78516097672867) },
+		{ name = "Round", img = id(122318425729101), tint = id(72870433397432) },
+		{ name = "Sleepy", img = id(115470874049526), tint = id(78553102598601) },
+		{ name = "Sharp", img = id(75548071061128), tint = id(101109290421330) },
+		{ name = "Gentle", img = id(85771265845691), tint = id(94741394824161) },
+		{ name = "Tired", img = id(114024586437436), tint = id(77574807659337) },
+		{ name = "Startled", img = id(118802547836729), tint = id(110544686939416) },
+		{ name = "Cat", img = id(126015151883414), tint = id(101149076412632) },
+		{ name = "Sleepless", img = id(139136376493488), tint = id(131703293801789) },
+		{ name = "Old", img = id(98549974928011), tint = id(89642043820959) },
+		{ name = "Scarred", img = id(95275824388511), tint = id(77084056733793) },
+		{ name = "Pale", img = id(88320334618238) },
 	},
 	-- sourcils : gris clair, la couleur des cheveux les teinte
 	Brows = {
@@ -149,6 +149,8 @@ function L.apply(char, look)
 		return p
 	end
 	local plate = wear(script.Parent.FacePlate, head)
+	-- chaque œil a sa plaque : l'image tient les deux yeux, un par moitié, donc ils sont 2,5 fois plus nets
+	local eyes = { wear(script.Parent.EyeA, head), wear(script.Parent.EyeB, head) }
 	local any = false
 	for _, f in FACE do
 		local item = L.Lists[f[1]][look[f[1]]]
@@ -162,7 +164,14 @@ function L.apply(char, look)
 					d.Texture = img
 					d.ZIndex = f[2] * 2 + i
 					if i == 2 and f[3] then d.Color3 = L.Lists[f[3]][look[f[3]]] end
-					d.Parent = plate
+					if f[1] == "Eyes" then
+						d.UVScale = Vector2.new(1, 0.5)
+						local e = d:Clone()
+						e.UVOffset = Vector2.new(0, 0.5)
+						d.Parent, e.Parent = eyes[1], eyes[2]
+					else
+						d.Parent = plate
+					end
 				end
 			end
 		end
@@ -174,6 +183,7 @@ function L.apply(char, look)
 	plate.Name = "Face"
 	head.Transparency = 1
 	plate.Parent = char
+	eyes[1].Parent, eyes[2].Parent = char, char
 
 	-- tenue, puis cheveux
 	local outfit = L.Lists.Outfit[look.Outfit]

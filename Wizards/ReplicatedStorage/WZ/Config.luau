@@ -1,7 +1,7 @@
 -- Tous les réglages du combat sont ici.
 local function id(n) return "rbxassetid://" .. n end
 
-return {
+local C = {
 	Anims = {
 		-- sans baguette
 		IdleFree = id(99747528894694),
@@ -29,6 +29,8 @@ return {
 		Hit = id(139631834141173),
 		Hit2 = id(73852908464166),
 		Parried = id(108664507288105),
+		-- sorts
+		CastDisarm = id(76691843605643),
 		-- parkour de Kagura et esquive (le saut, la chute et la réception sont faits par Corps)
 		Slide = id(134819039854943),
 		SlideJump = id(112937492336690),
@@ -74,11 +76,18 @@ return {
 	Stun = {
 		Hit = { freeze = 0.22, daze = 0.5 },
 		Parried = { freeze = 0.3, daze = 0.85 }, -- ton sort vient d'être paré
+		Disarmed = { freeze = 0.35, daze = 0.6 },
 	},
+
+	-- sorts à apprendre. Mêmes champs que M1, plus : mana, cooldown, anim, color, et leur effet propre
+	Spells = {
+		Disarm = { name = "Exarmo", anim = "CastDisarm", cast = 0.36, len = 0.72, dmg = 4, speed = 92, radius = 0.85, size = 0.95, mana = 22, cooldown = 7, knock = 24, disarm = 3, color = Color3.fromRGB(226, 38, 44) }, -- disarm : secondes sans baguette
+	},
+	Slots = { "Disarm" }, -- touche 1, 2, 3... (viendra du grimoire)
 	Parkour = {
 		Accel = { up = 26, down = 34, ground = 20, air = 5, max = 38 }, -- prise de vitesse, ralentissement, puis perte d'élan au sol et en l'air
 		DoubleTap = 0.3, -- temps maximum entre les deux W pour sprinter
-		Slide = { push = 5, max = 34, min = 13, friction = 17, slope = 60, time = 1.15, cooldown = 0.6 }, -- Shift (ou C) en courant : on garde sa vitesse, le sol freine, une pente relance
+		Slide = { push = 5, max = 34, min = 13, friction = 17, slope = 60, time = 1.15, cooldown = 0.6, turn = 42 }, -- Shift (ou C) en courant : on garde sa vitesse, le sol freine, une pente relance
 		SlideJump = { push = 6, max = 38, up = 37 }, -- saut pendant une glissade : la vitesse de la glissade + push
 		WallRun = { speed = 22, max = 32, time = 1.45, tilt = 5 }, -- il garde sa vitesse d'arrivée, qui descend vers speed
 		WallJump = { away = 20, keep = 0.8, max = 32, up = 40, above = 45 }, -- keep : part de l'élan gardée ; above : saut vers le haut, face au mur
@@ -97,3 +106,6 @@ return {
 	DefaultWand = "StandardIssue",
 	WandC0 = CFrame.new(0, -0.9, -0.13) * CFrame.Angles(-math.pi / 2, 0, 0),
 }
+-- un sort s'utilise comme un M1 partout : Cfg.M1[1] ou Cfg.M1.Disarm
+setmetatable(C.M1, { __index = C.Spells })
+return C

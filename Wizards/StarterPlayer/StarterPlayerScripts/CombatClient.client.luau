@@ -53,7 +53,7 @@ local function enterCombat()
 	if me then me.combat = os.clock() + Cfg.CombatTime end
 end
 
-local attack
+local attack, launch
 local function fireShot(idx)
 	local wand = me.char:FindFirstChild("Wand")
 	local tip = wand and wand:FindFirstChild("Tip")
@@ -84,14 +84,29 @@ function attack()
 		return
 	end
 	if (me.char:GetAttribute("Mana") or 0) < Cfg.Mana.m1 then return end
-	local idx = if now - me.last > Cfg.ComboReset then 1 else me.combo % 4 + 1
-	local m = Cfg.M1[idx]
-	me.combo, me.last, me.busy, me.queued = idx, now, now + m.len, false
-	me.face = now + m.len + 0.45 -- continue de viser un instant : le corps ne pivote pas entre deux sorts
+	me.combo = if now - me.last > Cfg.ComboReset then 1 else me.combo % 4 + 1
 	Combat:FireServer("Attack")
+	launch(me.combo, "M1_" .. me.combo, now)
+end
+-- sort du grimoire : comme une attaque, avec son coût et son délai
+local function cast(slot)
+	local now, name = os.clock(), Cfg.Slots[slot]
+	local m = Cfg.Spells[name]
+	if not m or not me or not me.armed or me.move or now < me.ready or now < me.stun or now < me.daze or now < me.parrying or now < me.busy or me.hum.Health <= 0 then return end
+	if now < (me.cool[name] or 0) or (me.char:GetAttribute("Mana") or 0) < m.mana then return end
+	me.cool[name] = now + m.cooldown
+	Combat:FireServer("Cast", name)
+	launch(name, m.anim, now)
+end
+
+function launch(idx, clip, now)
+	local m = Cfg.M1[idx]
+	me.casting, me.last, me.busy, me.queued = idx, now, now + m.len, false
+	me.face = now + m.len + 0.45 -- continue de viser un instant : le corps ne pivote pas entre deux sorts
 	enterCombat()
 	if me.cur then me.cur:Stop(0.08) end
-	me.cur = me.tr["M1_" .. idx]
+	if me.react then me.react:Stop(0.05) end
+	me.cur = me.tr[clip]
 	me.cur:Play(0.05) -- fondu court : le coup doit claquer
 	setSpeed()
 	local owner, token = me, now
@@ -110,7 +125,7 @@ local function parry()
 	local now = os.clock()
 	if not me or not me.armed or me.move or now < me.ready or now < me.stun or now < me.parryReady or me.hum.Health <= 0 then return end
 	if now < me.busy then
-		if now < me.last + Cfg.M1[me.combo].cast + 0.05 then return end -- le sort part d'abord, puis la parade coupe la fin du geste
+		if now < me.last + Cfg.M1[me.casting].cast + 0.05 then return end -- le sort part d'abord, puis la parade coupe la fin du geste
 		me.last += 1e-4
 		me.busy = 0
 		if me.cur then me.cur:Stop(0.08) end
@@ -135,6 +150,7 @@ end
 
 ctx:WaitForChild("Attack").Pressed:Connect(function() attack() end)
 ctx:WaitForChild("Block").Pressed:Connect(function() parry() end)
+ctx:WaitForChild("Spell1").Pressed:Connect(function() cast(1) end)
 local function setSprint(on)
 	if me then
 		me.sprint = on
@@ -165,7 +181,7 @@ end)
 -- Z : sortir ou ranger la baguette
 local function equip(on)
 	local now = os.clock()
-	if not me or me.armed == on or me.move or now < me.ready or now < me.busy or now < me.stun or now < me.parrying or me.hum.Health <= 0 then return end
+	if not me or me.armed == on or me.char:GetAttribute("Disarmed") or me.move or now < me.ready or now < me.busy or now < me.stun or now < me.parrying or me.hum.Health <= 0 then return end
 	me.armed = on
 	me.ready = now + (if on then 0.5 else 0.7)
 	me.combat = 0
@@ -187,13 +203,16 @@ local function onChar(char)
 	local hum = char:WaitForChild("Humanoid")
 	local root = char:WaitForChild("HumanoidRootPart")
 	local animator = hum:WaitForChild("Animator")
-	local s = { char = char, hum = hum, root = root, tr = {}, combo = 0, last = 0, busy = 0, stun = 0, daze = 0, face = 0, ready = 0, armed = false, base = Cfg.Walk.base, parrying = 0, parryReady = 0, side = -1, combat = 0, enterCombat = enterCombat }
+	local s = { char = char, hum = hum, root = root, tr = {}, combo = 0, casting = 1, cool = {}, last = 0, busy = 0, stun = 0, daze = 0, face = 0, ready = 0, armed = false, base = Cfg.Walk.base, parrying = 0, parryReady = 0, side = -1, combat = 0, enterCombat = enterCombat }
 	for k, a in anims do
 		s.tr[k] = animator:LoadAnimation(a)
 	end
 	hum.WalkSpeed = Cfg.Walk.base
 	me = s
 	Parkour.spawn(s)
+	char:GetAttributeChangedSignal("Disarmed"):Connect(function()
+		s.armed = not char:GetAttribute("Disarmed")
+	end)
 	char:GetAttributeChangedSignal("Stun"):Connect(function()
 		local kind = char:GetAttribute("StunKind")
 		local S = Cfg.Stun[kind] or Cfg.Stun.Hit
@@ -205,7 +224,7 @@ local function onChar(char)
 		if not s.move then
 			s.flip = not s.flip
 			if s.react then s.react:Stop(0.05) end
-			s.react = s.tr[if kind == "Parried" then "Parried" elseif s.flip then "Hit" else "Hit2"]
+			s.react = s.tr[if kind ~= "Hit" then "Parried" elseif s.flip then "Hit" else "Hit2"]
 			s.react:Play(0.04)
 		end
 		local mark = s.daze
@@ -249,6 +268,9 @@ FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f, g)
 			end
 			shake = 0.9
 		end
+	elseif what == "Disarm" then
+		Spell.disarm(a, b, c)
+		if me and a == me.char then shake = 1.2 end
 	elseif what == "Knock" and me then
 		me.root.AssemblyLinearVelocity = a
 		shake = 0.8
@@ -301,7 +323,7 @@ RunService.PreSimulation:Connect(function(dt)
 	-- le corps se tourne vers la visée pour attaquer et pour parer
 	local parrying = os.clock() < me.parrying
 	local active = not me.move and (attacking or parrying or (os.clock() < me.face and not me.sprint))
-	local free = not active and (not me.move or me.move == "Slide" or me.move == "SlideJump")
+	local free = not active and (not me.move or me.move == "SlideJump")
 	if free ~= me.free then
 		me.free = free
 		me.hum.AutoRotate = free
@@ -341,10 +363,19 @@ local function bar(y, h, col)
 end
 local hp = bar(-46, 14, Color3.fromRGB(142, 52, 44))
 local mana = bar(-28, 10, Color3.fromRGB(84, 146, 150))
+-- case du sort 1, provisoire aussi
+local shade, slot = bar(-72, 44, Color3.fromRGB(10, 14, 16))
+slot.Size, shade.AnchorPoint, shade.Position, shade.BackgroundTransparency = UDim2.fromOffset(44, 44), Vector2.new(0, 1), UDim2.fromScale(0, 1), 0.25
+slot.BackgroundColor3 = Cfg.Spells[Cfg.Slots[1]].color:Lerp(Color3.fromRGB(18, 26, 29), 0.55)
+local key = Instance.new("TextLabel")
+key.BackgroundTransparency, key.Size, key.Text, key.TextSize, key.TextColor3, key.ZIndex = 1, UDim2.fromScale(1, 1), "1", 22, Color3.fromRGB(222, 211, 186), 2
+key.FontFace, key.Parent = Font.fromEnum(Enum.Font.SpecialElite), slot
 while true do
 	task.wait(0.1)
 	if me and me.char.Parent then
 		hp.Size = UDim2.fromScale(math.clamp(me.hum.Health / me.hum.MaxHealth, 0, 1), 1)
+		local n = Cfg.Slots[1]
+		shade.Size = UDim2.fromScale(1, math.clamp(((me.cool[n] or 0) - os.clock()) / Cfg.Spells[n].cooldown, 0, 1))
 		mana.Size = UDim2.fromScale((me.char:GetAttribute("Mana") or 0) / Cfg.Mana.max, 1)
 	end
 end

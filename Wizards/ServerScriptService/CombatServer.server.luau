@@ -55,7 +55,7 @@ local function register(char, player)
 	local s = {
 		char = char, hum = hum, root = root, player = player,
 		mana = MANA.max, combo = 0, lastAtk = 0, busy = 0, spent = 0,
-		armed = player == nil, stun = 0, daze = 0, parryUntil = 0, parryAt = 0, side = 1, dodgeUntil = 0, dodgeAt = 0,
+		armed = player == nil, stun = 0, daze = 0, ready = {}, parryUntil = 0, parryAt = 0, side = 1, dodgeUntil = 0, dodgeAt = 0,
 	}
 	states[char] = s
 	giveWand(char, char:GetAttribute("WandName") or Cfg.DefaultWand)
@@ -108,12 +108,32 @@ local function deflect(p, s, pos, now)
 	FX:FireAllClients("Deflect", p.id, pos, dir, p.speed, s.char, p.idx, caster.char)
 end
 
+-- la baguette saute de la main, puis revient toute seule
+local function disarm(s, dir, t)
+	if not s.armed then return end
+	s.armed, s.parryUntil = false, 0
+	local char, mark = s.char, {}
+	s.lost = mark
+	local wand = char:FindFirstChild("Wand")
+	FX:FireAllClients("Disarm", char, dir, t)
+	if wand then wand.Transparency = 1 end
+	char:SetAttribute("Disarmed", true)
+	task.delay(t, function()
+		if s.lost ~= mark then return end
+		s.lost, s.armed = nil, true
+		if wand then wand.Transparency = 0 end
+		char:SetAttribute("Disarmed", nil)
+	end)
+end
+
 local function hitBody(i, p, s, pos, normal, now)
 	if now <= s.parryUntil and p.dir:Dot(s.root.CFrame.LookVector) < -0.2 then
 		return deflect(p, s, pos, now)
 	end
 	s.hum:TakeDamage(p.dmg)
-	stun(s, "Hit", now)
+	local m = Cfg.M1[p.idx]
+	stun(s, if m.disarm and s.armed then "Disarmed" else "Hit", now)
+	if m.disarm then disarm(s, p.dir, m.disarm) end
 	local k = Cfg.M1[p.idx].knock
 	if k then
 		local v = (p.dir * Vector3.new(1, 0, 1)) * k + Vector3.new(0, 14, 0)
@@ -149,11 +169,19 @@ local function fire(s, idx, origin, dir, id)
 	end
 end
 
-local function begin(s, now)
-	if not s.armed or s.char:GetAttribute("Smoke") or s.stun > now or s.daze > now + 0.05 or now < s.busy - 0.08 or s.mana < MANA.m1 then return end
-	local idx = if now - s.lastAtk > Cfg.ComboReset + 0.15 then 1 else s.combo % 4 + 1
-	s.combo, s.lastAtk, s.busy = idx, now, now + Cfg.M1[idx].len
-	s.mana -= MANA.m1
+-- spell : nom d'un sort de Cfg.Spells, ou rien pour un M1
+local function begin(s, now, spell)
+	if not s.armed or s.char:GetAttribute("Smoke") or s.stun > now or s.daze > now + 0.05 or now < s.busy - 0.08 then return end
+	local cost = if spell then Cfg.Spells[spell].mana else MANA.m1
+	if s.mana < cost then return end
+	if spell then
+		if now < (s.ready[spell] or 0) - 0.15 then return end
+		s.ready[spell] = now + Cfg.Spells[spell].cooldown
+	end
+	local idx = spell or (if now - s.lastAtk > Cfg.ComboReset + 0.15 then 1 else s.combo % 4 + 1)
+	if not spell then s.combo = idx end
+	s.lastAtk, s.busy = now, now + Cfg.M1[idx].len
+	s.mana -= cost
 	s.spent = now
 	s.pending = { idx = idx, t = now }
 	return idx
@@ -165,6 +193,8 @@ Combat.OnServerEvent:Connect(function(player, what, a, b, c)
 	local now = os.clock()
 	if what == "Attack" then
 		begin(s, now)
+	elseif what == "Cast" then
+		if type(a) == "string" and Cfg.Spells[a] and table.find(Cfg.Slots, a) then begin(s, now, a) end
 	elseif what == "Fire" then
 		local q = s.pending
 		if not q or typeof(a) ~= "Vector3" or typeof(b) ~= "Vector3" or type(c) ~= "number" then return end
@@ -187,7 +217,7 @@ Combat.OnServerEvent:Connect(function(player, what, a, b, c)
 		s.dodgeAt, s.dodgeUntil = now, now + Cfg.Parkour.Dodge.safe
 		s.pending, s.busy, s.parryUntil = nil, 0, 0 -- l'esquive annule un sort pas encore parti
 	elseif what == "Equip" then
-		if type(a) ~= "boolean" or s.armed == a or s.busy > now then return end
+		if type(a) ~= "boolean" or s.armed == a or s.busy > now or s.lost then return end
 		s.armed = a
 		s.char:SetAttribute("Armed", a)
 		-- elle passe de la hanche à la main quand la main l'attrape, et l'inverse
@@ -280,7 +310,7 @@ local function dummy(model)
 	s.react = function(kind)
 		flip = not flip
 		for i = 1, 4 do tr["M1_" .. i]:Stop(0.05) end
-		tr[if kind == "Parried" then "Parried" elseif flip then "Hit" else "Hit2"]:Play(0.05)
+		tr[if kind ~= "Hit" then "Parried" elseif flip then "Hit" else "Hit2"]:Play(0.05)
 	end
 	local alive = true
 	s.hum.Died:Once(function()

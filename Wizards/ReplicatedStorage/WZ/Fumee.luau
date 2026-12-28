@@ -1,4 +1,4 @@
--- Forme de fumée (client) : le corps se défait en morceaux des pieds à la tête, devient un nuage noir qui vole, puis se recompose.
+-- Forme de fumée (client) : le corps noircit et s'évapore des pieds à la tête, devient un nuage noir qui vole, puis se reforme.
 -- Fonctionne pour tous les personnages.
 -- Le serveur met l'attribut Smoke sur le personnage ; chez soi, SmokeLocal évite d'attendre la réponse du serveur.
 local CollectionService = game:GetService("CollectionService")
@@ -9,7 +9,7 @@ local SHEET = "rbxassetid://74389794139381" -- planche 4x4 de fumée
 local STRAND = "rbxassetid://73632088090212" -- filaments en longueur
 local NS, K, NR = NumberSequence.new, NumberSequenceKeypoint.new, NumberRange.new
 local UP = Vector3.yAxis
-local WRAP_AT, HIDE_AT = 0.06, 0.5 -- la fumée s'enroule autour de lui pendant qu'il se défait ; après HIDE_AT il ne reste que le nuage
+local WRAP_AT, HIDE_AT = 0.06, 0.62 -- la fumée s'enroule autour de lui pendant qu'il s'évapore ; après HIDE_AT il ne reste que le nuage
 local TRAIL = 1.15 -- durée des filaments
 
 local folder = Instance.new("Folder")
@@ -39,7 +39,7 @@ local function build(char)
 	local c = {
 		char = char, core = core, born = os.clock(), dir = UP, seed = math.random() * 100,
 		-- la tête : petite, dense, presque opaque
-		head = cloud(at, { Rate = 85, Lifetime = NR(0.2, 0.36), Speed = NR(0, 5), Size = NS({ K(0, 3.8), K(0.3, 5.8), K(1, 3.8) }), RotSpeed = NR(-160, 160), Color = ColorSequence.new(INK), Transparency = NS({ K(0, 0.35), K(0.2, 0.05), K(0.7, 0.3), K(1, 1) }), ZOffset = 0.4 }),
+		head = cloud(at, { Rate = 85, Lifetime = NR(0.2, 0.36), Speed = NR(0, 5), Size = NS({ K(0, 3.8), K(0.3, 5.8), K(1, 3.8) }), RotSpeed = NR(-160, 160), Color = ColorSequence.new(INK), Transparency = NS({ K(0, 0.35), K(0.2, 0.05), K(0.7, 0.3), K(1, 1) }), ZOffset = 1.2 }),
 		-- le corps : des bosses de fumée qui restent derrière et s'ouvrent
 		body = cloud(at, { Rate = 60, Lifetime = NR(0.6, 1.15), Speed = NR(1, 5), Drag = 1.5, Size = NS({ K(0, 3.8), K(0.2, 6.2), K(1, 8.6) }), RotSpeed = NR(-55, 55), Color = ColorSequence.new(INK, ASH), Transparency = NS({ K(0, 0.6), K(0.08, 0.2), K(0.45, 0.45), K(1, 1) }) }),
 		-- un voile plus clair autour, qui traîne longtemps
@@ -71,21 +71,12 @@ local function puff(c, big)
 	c.veil:Emit(if big then 9 else 5)
 end
 
----------------------------------------------------------------- les morceaux du corps
--- couleurs du dessin de chaque tenue, case par case (6 lignes de haut en bas), pour que les morceaux ressemblent aux vêtements
-local CLOTHES = {
-	Jumper = { Torso = "caa14a8f7439e2cea0e3cfa091753bd5a94d9d7453713949804f509b7353783e4e8f5959376b6f3a72763a7175366a6d376a6e386d71dfcea6e5caa4d27a5ad5c59fc2aa8ab0664b798c8677374f818683829a9476364e87908dcfbc92cbb990cebc92d1bf94cdbb91ccba90", Arm = "bd9745c29a46bc9544652e426b31466b314688745b627e70b95539d1bf947a444e915f5cb79b5fbfa162c4a665aa9b79a69775ab9c79", Leg = "4c392d4d3a2d5641334a372c48362a48362a5641333c2d24523d304b382c5640335742344d3a2d47352a4a382c64412c4b312365412d" },
-	Hoodie = { Torso = "868788595a5b8181818182825a5b5c8d8e8f7d7e7f7e7e7f7071727e7e7f8688898c8e8f7f80818687886d6d6d7a7a7a7d7e7f8586878f90918d8e8f9293948788897374747475768485868e8f908e8f90a3a4a59394959fa0a176777875767776777878797a777778767778", Arm = "7f80818283847d7e7f7576777f80817d7e7f7a7b7c797a7a8283847f808183848585868778797a78797a7d7d7e6363645f5f60636464", Leg = "657c8f70889c738da3677e917790a2647b8d7993a9667b8b738ca161788b7590a67590a7647b8f5b71835d7386dcd5c9c9c3b9dcd6c9" },
-	Argyle = { Torso = "6e717dc8bea8a19885aba28ed1c6af686c7d40465d3b425a5a5b6567666c424861434a6585383b88383c8b3b3e7d343881363983363a303858323a5b3039592e365429304b29304b92949696989a959799a4a6a895989aa3a5a8272e4a272e49272e4a282f4b272e49272e49", Arm = "2c33518c8e902b3350363c53606472393f5832314b893a3a3535502c33518e90922e365529304c72757b2b334f21263d1f253b21263d", Leg = "98886ba19072b7a481aa9979b09f7ea59475c3b08c908166b9a784b09f7ed4bf97d3be97b2a17fa29273a79777603023613023603023" },
-}
-local function shade(hex, i)
-	return Color3.fromHex(hex:sub(i * 6 + 1, i * 6 + 6))
-end
-local CELL = 1 / 3
-local PEEL, PEEL_LEN, FLY = 0.13, 0.27, 0.36 -- il commence à se défaire, le temps que ça monte des pieds à la tête, la vie d'un morceau
-local BACK_LEN, BACK_FLY = 0.2, 0.3 -- pareil quand il se recompose
-local model = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Material = Enum.Material.SmoothPlastic, TopSurface = Enum.SurfaceType.Smooth, BottomSurface = Enum.SurfaceType.Smooth })
-local pool = {}
+---------------------------------------------------------------- le corps devient de la fumée
+-- chaque membre noircit, puis se dissout pendant que la fumée sort de tout son volume. Tout est déjà noir quand il devient transparent :
+-- on ne voit donc jamais le visage à travers les cheveux
+local ORDER = { ["Right Leg"] = 0, ["Left Leg"] = 0.12, Torso = 0.42, ["Right Arm"] = 0.5, ["Left Arm"] = 0.58, Head = 1 } -- 0 : en premier, 1 : en dernier
+local OUT = { at = 0.07, spread = 0.2, life = 0.32 }
+local BACK = { at = 0, spread = 0.2, life = 0.36 }
 
 -- à quel membre appartient chaque pièce : tenue, visage, cheveux, baguette
 local function groups(char)
@@ -113,126 +104,81 @@ local function groups(char)
 	end
 	return g
 end
-local function veil(g, v)
-	for _, x in g.list do x.LocalTransparencyModifier = v end
-end
-local function hideAll(c, v)
-	if not c.groups then c.groups = groups(c.char) end
-	for _, g in c.groups do veil(g, v) end
-end
-
--- découpe le corps en petits cubes, seulement la surface
-local function shatter(c, back)
-	local char = c.char
-	c.groups = groups(char)
-	local face, hair = char:FindFirstChild("Face"), char:FindFirstChild("Hair")
-	local skin = if face then face.Color else Color3.fromRGB(216, 180, 150)
-	local sa = hair and hair:FindFirstChildOfClass("SurfaceAppearance")
-	local locks = if sa then sa.Color:Lerp(Color3.new(), 0.35) else INK
-	local wear = CLOTHES[char:GetAttribute("Outfit") or ""]
-	local bits = {}
-	for name, g in c.groups do
-		local head, torso, arm = name == "Head", name == "Torso", name:find("Arm") ~= nil
-		local nx, ny, nz = if torso then 6 elseif head then 4 else 3, if head then 4 else 6, if head then 4 else 3
-		local base = if name:find("Leg") then 0 elseif head then 0.76 else 0.38
-		local hex = wear and (if torso then wear.Torso elseif arm then wear.Arm else wear.Leg)
-		g.left, g.first = 0, math.huge
-		for y = 0, ny - 1 do
-			for x = 0, nx - 1 do
-				for z = 0, nz - 1 do
-					if x > 0 and x < nx - 1 and z > 0 and z < nz - 1 and not (head and y == ny - 1) then continue end
-					if head and (x == 0 or x == nx - 1) and (z == 0 or z == nz - 1) then continue end -- tête ronde
-					local colour = if head then (if y >= 2 or (y == 1 and z > 1) then locks else skin) elseif hex then shade(hex, (5 - y) * nx + x) else skin
-					local up = base + (y + 0.5) / ny * (if head then 0.24 else 0.38) -- 0 aux pieds, 1 au sommet
-					local bit = table.remove(pool) or model:Clone()
-					bit.Color, bit.Size, bit.CFrame = colour, Vector3.one * 0.05, CFrame.new(0, -400, 0)
-					bit.Parent = folder
-					local angle = math.random() * 6.28
-					local start = (if back then up * BACK_LEN else PEEL + up * PEEL_LEN) + math.random() * 0.06
-					table.insert(bits, {
-						part = bit, g = g, colour = colour, start = start, life = (if back then BACK_FLY else FLY) * (0.8 + math.random() * 0.4),
-						offset = Vector3.new((x + 0.5) / nx - 0.5, (y + 0.5) / ny - 0.5, (z + 0.5) / nz - 0.5) * (if head then Vector3.new(1.24, 1.2, 1.24) elseif torso then Vector3.new(2, 2, 1) else Vector3.new(1, 2, 1)),
-						size = CELL * (0.92 + math.random() * 0.2), cut = 0.15 + math.random() * 0.6, out = 0.7 + math.random() * 1.5, side = angle, spin = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 14,
-					})
-					g.left += 1
-					g.first = math.min(g.first, start)
-				end
-			end
-		end
-	end
-	c.bits, c.bitsAt, c.back = bits, os.clock(), back
-end
-local function park(bit)
-	bit.Parent = nil
-	if #pool < 700 then table.insert(pool, bit) else bit:Destroy() end
-end
-local function sweep(c)
-	for _, b in c.bits or {} do park(b.part) end
-	c.bits = nil
-end
--- k = 0 : à sa place sur le corps ; k = 1 : avalé par la fumée
-local function flight(b, from, core, k)
-	local pull = k * k * (3 - 2 * k)
-	local wave = math.sin(math.pi * k)
-	local away = from.Position - core
-	local flat = Vector3.new(away.X, 0, away.Z)
-	flat = if flat.Magnitude > 0.05 then flat.Unit else Vector3.new(math.cos(b.side), 0, math.sin(b.side))
-	local swirl = Vector3.new(-flat.Z, 0, flat.X)
-	local p = from.Position:Lerp(core, pull) + (flat * b.out + swirl * 1.5 + UP * (0.5 + 0.5 * b.out)) * wave
-	return CFrame.new(p) * from.Rotation * CFrame.Angles(b.spin.X * k, b.spin.Y * k, b.spin.Z * k)
-end
-local function fly(c, root)
-	local t = os.clock() - c.bitsAt
-	local parts, frames, left = {}, {}, {}
+-- couleurs d'origine, pour les rendre exactement à la fin
+local function remember(c)
+	c.groups = groups(c.char)
 	for _, g in c.groups do
-		if not c.back then veil(g, if t >= (g.first or 0) then 1 else 0) end -- les cubes prennent la place du membre au moment où il commence à se défaire
-	end
-	for _, b in c.bits do
-		local home = b.g.limb.CFrame * CFrame.new(b.offset)
-		local k
-		if c.back then
-			k = 1 - math.clamp((t - b.start) / b.life, 0, 1)
-			if k <= 0 and not b.done then
-				b.done = true
-				b.g.left -= 1
-			end
-			if b.g.left <= 0 then
-				park(b.part)
-				continue
-			end
-			if t < b.start then
-				table.insert(left, b)
-				continue
-			end
-		else
-			k = math.clamp((t - b.start) / b.life, 0, 1)
-			if k >= 1 then
-				park(b.part)
-				continue
-			end
-			if t < b.g.first then
-				table.insert(left, b)
-				continue
-			end
-			if k > 0 then
-				b.from = b.from or home
-				home = b.from
+		g.paint = {}
+		for _, x in g.list do
+			if x:IsA("Decal") then
+				table.insert(g.paint, { x, "Color3", x.Color3 })
+			else
+				table.insert(g.paint, { x, "Color", x.Color })
+				local sa = x:FindFirstChildOfClass("SurfaceAppearance")
+				if sa then table.insert(g.paint, { sa, "Color", sa.Color }) end
 			end
 		end
-		table.insert(left, b)
-		table.insert(parts, b.part)
-		table.insert(frames, flight(b, home, root.Position, k))
-		-- en place, un cube plein ; dès qu'il se détache, un éclat mince et irrégulier
-		local thin = math.min(1, k * 5)
-		b.part.Size = Vector3.new(1, 1 - b.cut * thin, 1 - 0.86 * thin) * b.size * (1 + 0.25 * thin) * (1 - 0.85 * k ^ 1.6)
-		b.part.Color = b.colour:Lerp(INK, math.min(1, k * 1.9))
 	end
-	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
-	c.bits = left
-	if c.back then
-		for _, g in c.groups do veil(g, if (g.left or 0) > 0 then 1 else 0) end
+end
+-- k = 0 : normal ; k = 1 : disparu
+local function dissolve(g, k)
+	if g.k == k then return end
+	g.k = k
+	local ink, fade = math.clamp(k / 0.5, 0, 1), math.clamp((k - 0.4) / 0.6, 0, 1)
+	for _, p in g.paint do p[1][p[2]] = p[3]:Lerp(INK, ink) end
+	for _, x in g.list do
+		-- la baguette a sa propre texture et ne noircit pas : elle s'efface donc plus tôt
+		x.LocalTransparencyModifier = if x.Name:sub(1, 4) == "Wand" then math.clamp(k / 0.45, 0, 1) else fade
 	end
-	if #left == 0 then c.bits = nil end
+end
+local function restore(c)
+	for _, g in c.groups or {} do
+		g.k = nil
+		dissolve(g, 0)
+		if g.vapour then
+			g.vapour.Enabled = false
+			game:GetService("Debris"):AddItem(g.vapour, 1.5)
+			g.vapour = nil
+		end
+	end
+	c.phase = nil
+end
+local function vanish(c)
+	for _, g in c.groups do dissolve(g, 1) end
+end
+-- la fumée qui sort du membre (ou qui y rentre au retour)
+local function vapour(g, back)
+	local size = g.limb.Size
+	return new("ParticleEmitter", {
+		Texture = SHEET, FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4, FlipbookMode = Enum.ParticleFlipbookMode.OneShot,
+		Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume,
+		ShapeInOut = if back then Enum.ParticleEmitterShapeInOut.Inward else Enum.ParticleEmitterShapeInOut.Outward,
+		Rate = 60 * size.X * size.Y / 2, Lifetime = NR(0.3, 0.75), Speed = NR(0.4, 2.4), Drag = 2, Acceleration = Vector3.new(0, 7, 0), VelocityInheritance = 0.25,
+		Size = if back then NS({ K(0, 1.9), K(1, 0.7) }) else NS({ K(0, 0.8), K(0.35, 1.7), K(1, 2.7) }),
+		Transparency = NS({ K(0, 0.55), K(0.12, 0.12), K(0.55, 0.4), K(1, 1) }), Color = ColorSequence.new(INK, ASH),
+		Rotation = NR(0, 360), RotSpeed = NR(-70, 70), LightEmission = 0, LightInfluence = 0.75, ZOffset = 1.3, Enabled = false, -- devant le membre : c'est elle qui l'efface
+	}, g.limb)
+end
+local function begin(c, back)
+	c.phase, c.phaseAt = if back then BACK else OUT, os.clock()
+	c.back = back
+	for name, g in c.groups do
+		g.start = c.phase.at + ORDER[name] * c.phase.spread
+		if g.vapour then g.vapour:Destroy() end
+		g.vapour = vapour(g, back)
+	end
+end
+local function evaporate(c)
+	local t, left = os.clock() - c.phaseAt, false
+	for _, g in c.groups do
+		local x = math.clamp((t - g.start) / c.phase.life, 0, 1)
+		dissolve(g, if c.back then 1 - x else x)
+		g.vapour.Enabled = t > g.start - 0.05 and x < 0.85
+		if x < 1 then left = true end
+	end
+	if not left then
+		if c.back then restore(c) else c.phase = nil end
+	end
 end
 
 local Fumee = {}
@@ -244,31 +190,27 @@ local function update(char)
 		local root = char:FindFirstChild("HumanoidRootPart")
 		if not root then return end
 		if c then
-			sweep(c)
-			hideAll(c, 0)
+			restore(c)
 			c.core:Destroy()
 		end
 		c = build(char)
 		c.on = true
 		c.core.CFrame = root.CFrame
-		if (root.Position - workspace.CurrentCamera.CFrame.Position).Magnitude < 90 then shatter(c, false) end
+		remember(c)
+		begin(c, false)
 	elseif c and c.on and not on then
 		c.on = false
 		c.off = os.clock()
-		-- la fumée rend les morceaux : ils reviennent des pieds à la tête, puis le vrai corps reprend sa place
-		sweep(c)
+		-- la fumée se referme et le corps réapparaît, noir d'abord, puis avec ses couleurs
 		if char.Parent then
-			hideAll(c, 0)
-			local root = char:FindFirstChild("HumanoidRootPart")
-			if root and (root.Position - workspace.CurrentCamera.CFrame.Position).Magnitude < 90 then
-				shatter(c, true)
-				fly(c, root)
-			end
+			vanish(c)
+			begin(c, true)
+			evaporate(c)
 		end
 		puff(c, true)
 		toggle(c, false)
 		task.delay(2.6, function()
-			sweep(c)
+			if char.Parent and c.phase then restore(c) end
 			c.core:Destroy()
 			if clouds[char] == c then clouds[char] = nil end
 		end)
@@ -287,12 +229,9 @@ RunService:BindToRenderStep("Smoke", Enum.RenderPriority.Last.Value, function(dt
 	local now = os.clock()
 	for char, c in clouds do
 		local root = char:FindFirstChild("HumanoidRootPart")
-		if not root then
-			sweep(c)
-			continue
-		end
+		if not root then continue end
 		local age = now - c.born
-		if c.bits then fly(c, root) end
+		if c.phase then evaporate(c) end
 		if not c.on then
 			c.wind.Volume = math.max(0, c.wind.Volume - dt * 2.5)
 			c.core.CFrame = CFrame.new(root.Position) * c.core.CFrame.Rotation
@@ -309,9 +248,9 @@ RunService:BindToRenderStep("Smoke", Enum.RenderPriority.Last.Value, function(dt
 				toggle(c, true)
 				puff(c, false)
 			end
-			hideAll(c, 1)
-		elseif age > PEEL + 0.1 and not c.covered then
-			-- le nuage grossit au milieu pendant que les morceaux y entrent
+			vanish(c)
+		elseif age > 0.24 and not c.covered then
+			-- le nuage grossit au milieu pendant que le corps s'évapore
 			c.covered = true
 			c.head.Enabled = true
 			c.body:Emit(5)

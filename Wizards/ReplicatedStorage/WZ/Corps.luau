@@ -12,7 +12,7 @@ local PI = math.pi
 
 -- geste : durée du passage vers lui (secondes). Tout le reste (repos, marche...) est de la locomotion
 local FADE = {
-	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
+	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
 	Slide = 0.13, SlideJump = 0.11, Vault = 0.13, Mantle = 0.12, WallUp = 0.07, Climb = 0.15, WallRunLeft = 0.16, WallRunRight = 0.16,
 	SmokeIn = 0.08, SmokeOut = 0.05, DodgeL = 0.08, DodgeR = 0.08, DodgeB = 0.08, DodgeF = 0.08,
 }
@@ -277,7 +277,7 @@ local function step(rig, dt)
 	local running = (rig.tracks.Sprint or rig.tracks.SprintFree) ~= nil and moving
 	rig.sprint, rig.sprintV = glide(rig.sprint, rig.sprintV, if running then 1 else 0, 0.2, dt)
 	local pace = rig.speed / 10
-	local cadence = 1.42 * math.clamp(pace, 0.05, 2) ^ 0.62
+	local cadence = 1.12 * math.clamp(pace, 0.05, 2) ^ 0.62
 	cadence += (2.05 * math.clamp(rig.speed / Cfg.Walk.sprint, 0.7, 1.4) ^ 0.5 - cadence) * rig.sprint
 	local phase0 = rig.phase
 	rig.phase = (rig.phase + dt * cadence * (if inAir then 0.15 else 1)) % 1
@@ -329,6 +329,14 @@ local function step(rig, dt)
 	local free = if action and PLANTED[current] then 0 else 1
 	local pitch = ((-direction.Z - 1) * 5 * ground + 7 * math.clamp((speed - rig.slow) / 14, -1, 1)) * influence + rig.dip * -30 * free
 	local tilt = (-3.5 * direction.X * ground + (4.5 + 3 * rig.sprint) * rig.turn) * influence
+	-- glissade : il se couche dans le virage, tourne les épaules, et le sol le secoue un peu
+	rig.steer = approach(rig.steer or 0, if current == "Slide" then math.clamp(rate / 0.7, -1, 1) else 0, 6, dt)
+	if current == "Slide" then
+		tilt += 0.6 * math.sin(rig.clock * 31)
+		pitch += 0.8 * math.sin(rig.clock * 23)
+	end
+	tilt += 15 * rig.steer
+	yaw += math.rad(12) * rig.steer
 	local lean = CFrame.Angles(-math.rad(pitch), 0, 0) * CFrame.Angles(0, 0, math.rad(tilt)) * CFrame.Angles(0, yaw, 0)
 	local rootMotor, neck = motors.Torso, motors.Head
 	local torso = rootMotor.C0.Rotation * pose.Torso * rootMotor.C1.Rotation:Inverse()
@@ -369,7 +377,7 @@ local function step(rig, dt)
 		rig.feet += wrap(HIPS + diff * 0.65 - rig.feet) * (1 - math.exp(-12 * dt))
 	end
 	local legs = ground * (1 - rig.air)
-	local amplitude = math.clamp(pace, 0.1, 1.3) ^ 0.5
+	local amplitude = 1.08 * math.clamp(pace, 0.1, 1.3) ^ 0.5
 	local follow = Vector3.new(torso.X, 0, torso.Z) * 0.8
 	for side, joint in { [1] = "Right Leg", [-1] = "Left Leg" } do
 		if FREE_LEGS[current] then continue end

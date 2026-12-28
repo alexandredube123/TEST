@@ -117,7 +117,7 @@ function M.shot(key, idx, pos, dir, speed, char, mine, parried)
 	if live[key] then release(key) end
 	local m = Cfg.M1[idx]
 	local v = table.remove(free) or newShot()
-	paint(v, parried and COLOR.parry or mine and COLOR.own or COLOR.foe, m.size)
+	paint(v, parried and COLOR.parry or m.color or mine and COLOR.own or COLOR.foe, m.size)
 	v.core.CFrame = CFrame.lookAlong(pos, dir)
 	toggle(v, true)
 	speed = speed or m.speed
@@ -126,8 +126,68 @@ function M.shot(key, idx, pos, dir, speed, char, mine, parried)
 	live[key] = { v = v, pos = pos, dir = dir, speed = speed, char = char, t = os.clock() }
 end
 
+-- baguette arrachée : elle vole en tournant, tombe au sol, puis revient dans la main
+local flights = {}
+function M.disarm(char, dir, duration)
+	local wand = char:FindFirstChild("Wand")
+	if not wand then return end
+	local p = wand:Clone()
+	for _, x in p:GetChildren() do
+		if x:IsA("JointInstance") or x:IsA("WeldConstraint") then x:Destroy() end
+	end
+	p.Name, p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.Transparency = "LostWand", true, false, false, false, 0
+	p.Parent = folder
+	local side = dir:Cross(Vector3.yAxis)
+	side = if side.Magnitude > 0.1 then side.Unit else Vector3.xAxis
+	table.insert(flights, {
+		p = p, char = char, wand = wand, t = os.clock(), duration = duration, pos = wand.Position, turn = wand.CFrame.Rotation,
+		v = dir * Vector3.new(1, 0, 1) * 15 + Vector3.new(0, 34, 0) + side * rng:NextNumber(-7, 7), spin = side * -17 + Vector3.new(0, rng:NextNumber(-5, 5), 0),
+	})
+	M.impact(wand.Position, Vector3.yAxis, "Disarm", Cfg.Spells.Disarm.color)
+end
+local function fly(dt, now)
+	for i = #flights, 1, -1 do
+		local f = flights[i]
+		local t = now - f.t
+		if not f.wand.Parent or t > f.duration then
+			if f.wand.Parent then M.impact(f.wand.Position, Vector3.yAxis, "Muzzle", Cfg.Spells.Disarm.color) end
+			f.p:Destroy()
+			table.remove(flights, i)
+			continue
+		end
+		local left = f.duration - t
+		if left < 0.45 then -- elle revient
+			f.from = f.from or f.p.CFrame
+			local x = 1 - left / 0.45
+			local u = x * x * (3 - 2 * x)
+			local goal = f.wand.CFrame
+			f.p.CFrame = CFrame.new(f.from.Position:Lerp(goal.Position, u) + Vector3.new(0, 3 * math.sin(math.pi * u), 0)) * f.from.Rotation:Lerp(goal.Rotation, u) * CFrame.Angles(0, 0, (1 - u) * 14)
+		elseif not f.down then
+			f.v += Vector3.new(0, -75 * dt, 0)
+			local d = f.v * dt
+			params.FilterDescendantsInstances = { f.char, folder }
+			local r = workspace:Raycast(f.pos, d, params)
+			if r then
+				if r.Normal.Y > 0.6 and f.v.Y < 0 and (f.hops or 0) >= 1 then
+					f.down = true
+					f.p.CFrame = CFrame.new(r.Position + Vector3.new(0, 0.08, 0)) * CFrame.Angles(0, rng:NextNumber(0, 6), 0) * CFrame.Angles(0, 0, math.pi / 2)
+					continue
+				end
+				f.hops = (f.hops or 0) + 1
+				f.v = (f.v - 2 * f.v:Dot(r.Normal) * r.Normal) * 0.32
+				f.spin *= 0.6
+				d = Vector3.zero
+			end
+			f.pos += d
+			f.turn = CFrame.fromAxisAngle(f.spin.Unit, f.spin.Magnitude * dt) * f.turn
+			f.p.CFrame = CFrame.new(f.pos) * f.turn
+		end
+	end
+end
+
 function M.step(dt)
 	local now = os.clock()
+	fly(dt, now)
 	for key, p in live do
 		if p.hold then
 			if now > p.hold then release(key) end -- le serveur n'a pas confirmé : on retire
@@ -166,6 +226,7 @@ function M.has(key) return live[key] ~= nil end
 local KIND = {
 	Muzzle = { burst = 1.5, spark = 3, smoke = 1, light = 0.8 },
 	Backfire = { burst = 1.4, arcs = 2.4, spark = 12, smoke = 4, light = 1.2 },
+	Disarm = { burst = 4.6, arcs = 5, ring = 7, spark = 34, smoke = 7, light = 4 },
 	Wall = { burst = 3, arcs = 2.8, spark = 9, smoke = 5, light = 1.6 },
 	Hit = { burst = 3.6, arcs = 4, ring = 3.4, spark = 14, smoke = 6, light = 2 },
 	Parry = { burst = 4.2, arcs = 5, ring = 6, spark = 30, smoke = 3, light = 4.5, c = COLOR.parry },

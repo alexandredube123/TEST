@@ -191,6 +191,12 @@ local function slide()
 	push.ForceLimitMode, push.MaxAxesForce = Enum.ForceLimitMode.PerAxis, Vector3.new(1e5, 0, 1e5)
 	push.VectorVelocity = direction * speed
 	push.Parent = root
+	-- le corps suit la glissade, pas la touche : on courbe la trajectoire, on ne pivote pas sur place
+	local align = Instance.new("AlignOrientation")
+	align.Mode, align.Attachment0, align.MaxTorque, align.Responsiveness = Enum.OrientationAlignmentMode.OneAttachment, a, 1e6, 60
+	align.CFrame, align.Parent = CFrame.lookAlong(Vector3.zero, direction), root
+	s.hum.AutoRotate = false
+	local turning = 0
 	local began, dust, dt, hit, frozen = os.clock(), 0, 1 / 60, false, false
 	while token == mine and alive(s) do
 		local time = os.clock() - began
@@ -203,7 +209,11 @@ local function slide()
 		speed = math.min(speed, C.max + 8)
 		if under then speed = math.max(speed, 15) end
 		local wanted = s.hum.MoveDirection
-		if wanted.Magnitude > 0.1 then direction = turnToward(direction, wanted.Unit, math.rad(70) * dt) end
+		local angle = if wanted.Magnitude > 0.1 then math.atan2(direction:Cross(wanted).Y, direction:Dot(wanted)) else 0
+		local most = math.rad(C.turn)
+		turning += (math.clamp(angle * 3, -most, most) - turning) * (1 - math.exp(-5 * dt)) -- le virage s'installe peu à peu
+		direction = CFrame.Angles(0, turning * dt, 0):VectorToWorldSpace(direction)
+		align.CFrame = CFrame.lookAlong(Vector3.zero, direction)
 		push.VectorVelocity = direction * speed
 		if Decor.Low(root, direction, 1.9 + speed * dt * 1.4) then -- un mur arrête la glissade
 			hit = true
@@ -221,6 +231,7 @@ local function slide()
 		dt = RunService.PreSimulation:Wait()
 	end
 	push:Destroy()
+	align:Destroy()
 	a:Destroy()
 	nextSlideAt = os.clock() + C.cooldown
 	if token ~= mine or not alive(s) then return end
@@ -425,7 +436,7 @@ local function wallRun(s, which, wall)
 		local x = time / W.time
 		local curve = 7 - 8 * x - 14 * x * x
 		local vertical = lift + (curve - lift) * math.min(time / 0.3, 1)
-		local pull = if hit then math.clamp((hit.Distance - (if out > 0 then 4 else 1.7)) * 9, -24, 18) else 8
+		local pull = if hit then math.clamp((hit.Distance - (if out > 0 then 4 else 2.25)) * 9, -24, 18) else 8
 		set(along * speed + Vector3.new(0, vertical, 0) - normal * pull, along, dt)
 		dt = RunService.PreSimulation:Wait()
 	end

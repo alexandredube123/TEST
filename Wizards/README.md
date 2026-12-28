@@ -4,7 +4,7 @@ RPG de sorciers, Angleterre 1981. Personnages R6.
 
 | Fichier | Rôle |
 |---|---|
-| ReplicatedStorage/WZ/Config | tous les réglages : animations, sorts, parade, parkour, vitesses, fumée |
+| ReplicatedStorage/WZ/Config | tous les réglages : animations, attaques, sorts (Spells, Slots), parade, parkour, vitesses, fumée |
 | ReplicatedStorage/WZ/Corps | calcule la pose du corps chaque image : marche, course, sauts, transitions |
 | ReplicatedStorage/WZ/Parkour | glissade, saut de glissade, vault, escalade, course au mur, esquive, vol en fumée |
 | ReplicatedStorage/WZ/Fumee | effet de fumée (client) |
@@ -12,7 +12,7 @@ RPG de sorciers, Angleterre 1981. Personnages R6.
 | ReplicatedStorage/WZ/SpellFX | effets des sorts |
 | ReplicatedStorage/WZ/Decor | rayons vers les murs, rebords et obstacles |
 | ReplicatedStorage/WZ/Son | sons et poussière |
-| ServerScriptService/CombatServer | serveur : tirs, parade, mana, dégâts, baguette |
+| ServerScriptService/CombatServer | serveur : tirs, sorts, désarmement, parade, mana, dégâts, baguette |
 | ServerScriptService/LookServer | serveur : sauvegarde de l'apparence |
 | StarterPlayer/StarterPlayerScripts/CombatClient | touches et combat côté joueur |
 | StarterPlayer/StarterPlayerScripts/LookMenu | menu d'apparence (touche M) |
