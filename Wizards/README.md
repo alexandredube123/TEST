@@ -18,6 +18,8 @@ RPG de sorciers, Angleterre 1981. Personnages R6.
 | ServerScriptService/CombatServer | serveur : tirs, sorts, désarmement, parade, mana, dégâts, baguette |
 | ServerScriptService/LookServer | serveur : sauvegarde de l'apparence |
 | StarterPlayer/StarterPlayerScripts/CombatClient | touches et combat côté joueur |
+| StarterPlayer/StarterPlayerScripts/Portes | portes et portillons qui s'ouvrent, réverbères la nuit |
+| ServerScriptService/Outils/Construire | refait le quartier dans Studio (dans le jeu : ServerStorage.QuartierKit) |
 | StarterPlayer/StarterPlayerScripts/LookMenu | menu d'apparence (touche M) |
 
 Le module Clips (animations compactées en texte) n'est pas copié ici : il est trop gros et illisible.
