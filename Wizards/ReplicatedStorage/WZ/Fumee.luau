@@ -80,7 +80,7 @@ local LIMBS = { "Torso", "Right Arm", "Left Arm", "Right Leg", "Left Leg" }
 -- [groupe] = { départ, durée } en secondes : les pieds d'abord, les cheveux en dernier
 local WHEN = {
 	["Right Leg"] = { 0, 0.25 }, ["Left Leg"] = { 0.03, 0.25 }, ["Right Arm"] = { 0.12, 0.27 }, ["Left Arm"] = { 0.15, 0.27 },
-	Torso = { 0.15, 0.27 }, Head = { 0.36, 0.22 }, Hair = { 0.38, 0.24 },
+	Torso = { 0.15, 0.27 }, CoatTorso = { 0.17, 0.27 }, CoatRightArm = { 0.14, 0.27 }, CoatLeftArm = { 0.17, 0.27 }, Head = { 0.36, 0.22 }, Hair = { 0.38, 0.24 },
 }
 local BACK_RATE = 1.5 -- il se reforme plus vite qu'il ne se défait
 local CHAR, WARM = 0.075, 0.12 -- une couche noircit juste avant de partir ; au retour, elle arrive noire puis reprend sa couleur
@@ -103,10 +103,12 @@ local function dress(char)
 			if not src then break end
 			local p = src:Clone()
 			p.Color, p.Material = look.Color, look.Material
+			local tex = if not sa and look:IsA("MeshPart") and look.TextureID ~= "" then look.TextureID else nil
+			if tex then p.TextureID = tex end
 			local a = sa and sa:Clone()
 			if a then a.Parent = p end
 			p.Parent = s.box
-			g.layers[k] = { part = p, sa = a, color = p.Color, tint = a and a.Color, on = true, ink = 0 }
+			g.layers[k] = { part = p, sa = a, color = p.Color, tint = a and a.Color, tex = tex, on = true, ink = 0 }
 			g.offset = src:GetAttribute("Offset")
 			k += 1
 		end
@@ -130,6 +132,9 @@ local function dress(char)
 			local low = name:find("Leg") ~= nil
 			local color = if tint and wear then tint[if low then 2 else 1] else limb.Color
 			group(name, (name:gsub(" ", "")), limb, wear or limb, wear and wear:FindFirstChildOfClass("SurfaceAppearance"), color)
+			local key = "Coat" .. name:gsub(" ", "")
+			local coat, model = char:FindFirstChild(key), char:GetAttribute("Coat")
+			if coat and model then group(key, model .. name:gsub(" ", ""), limb, coat, coat:FindFirstChildOfClass("SurfaceAppearance"), Color3.fromRGB(104, 66, 40)) end
 		end
 	end
 	local head, face, hair = char:FindFirstChild("Head"), char:FindFirstChild("Face"), char:FindFirstChild("Hair")
@@ -150,7 +155,7 @@ local function dress(char)
 			local top = x
 			while top.Parent and top.Parent ~= char do top = top.Parent end
 			local n = top.Name
-			table.insert(s.hide, { x, if n == "Wand" then "Right Arm" elseif n == "WandHip" then "Torso" elseif n:find("^Eye") then "Head" else nil })
+			table.insert(s.hide, { x, if n == "Wand" then "Right Arm" elseif n == "WandHip" or n:find("^Book") then "Torso" elseif n:find("^Eye") then "Head" else nil })
 		end
 	end
 	skins[char] = s
@@ -200,6 +205,7 @@ local function begin(c, back)
 			l.part.Transparency = if back then 1 else 0
 			l.part.Color = if back then INK else l.color
 			if l.sa then l.sa.Color = if back then INK else l.tint end
+			if l.tex then l.part.TextureID = if back then "" else l.tex end
 		end
 		g.gone = back
 	end
@@ -236,6 +242,10 @@ local function evaporate(c)
 					l.ink = ink
 					l.part.Color = l.color:Lerp(INK, ink)
 					if l.sa then l.sa.Color = l.tint:Lerp(INK, ink) end
+					if l.tex then -- cette couche garde ses couleurs dans son image : noire, ou en couleur
+						l.part.Color = if ink > 0.5 then INK else l.color
+						l.part.TextureID = if ink > 0.5 then "" else l.tex
+					end
 				end
 				table.insert(parts, l.part)
 				table.insert(places, cf)

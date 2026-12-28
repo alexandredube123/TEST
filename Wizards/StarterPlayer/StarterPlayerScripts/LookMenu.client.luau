@@ -30,6 +30,7 @@ local TABS = {
 	{ key = "Hair", colour = "HairColor", near = true },
 	{ key = "Skin", near = true, swatches = true },
 	{ key = "Outfit" },
+	{ key = "Coat" },
 }
 
 local function new(class, props, parent)
@@ -172,7 +173,7 @@ local function show(t)
 	grid.CanvasPosition = Vector2.zero
 	local items = Looks.Lists[t.key]
 	empty.Visible = #items == 0
-	local cols = if t.key == "Outfit" then 2 else 3
+	local cols = if t.key == "Outfit" or t.key == "Coat" then 2 else 3
 	layout.CellSize = if t.swatches then UDim2.fromOffset(72, 72) elseif cols == 2 then UDim2.fromOffset(162, 230) else UDim2.fromOffset(105, 105)
 	for i, item in items do
 		if t.swatches then
@@ -275,7 +276,7 @@ local function setOpen(on)
 		bCancel.Visible = not first
 		zoom, spin, yaw, focus = 0, 0.25, 0.25, 1
 		panel.Visible = true
-		show(TABS[#TABS])
+		show(TABS[#TABS - 1])
 		focus = 0
 		RunService:BindToRenderStep("LookMenu", Enum.RenderPriority.Last.Value, frame)
 		if UserInputService.GamepadEnabled and not UserInputService.MouseEnabled then GuiService.SelectedObject = tabRows[1].b end
@@ -315,7 +316,7 @@ bSave.Activated:Connect(function()
 	setOpen(false)
 end)
 Inputs:WaitForChild("MenuContext"):WaitForChild("Look").Pressed:Connect(function()
-	if UserInputService:GetFocusedTextBox() then return end
+	if UserInputService:GetFocusedTextBox() or player:GetAttribute("Reading") then return end
 	if open then
 		if not first then setOpen(false) end
 	else
@@ -340,6 +341,7 @@ task.spawn(check)
 task.spawn(function()
 	local t = {}
 	for _, x in WZ:WaitForChild("Outfits"):GetDescendants() do table.insert(t, x) end
+	for _, x in WZ:WaitForChild("Coats"):GetDescendants() do table.insert(t, x) end
 	for _, k in { "Eyes", "Brows", "Nose", "Mouth" } do
 		for _, e in Looks.Lists[k] do
 			if e.img then table.insert(t, e.img) end

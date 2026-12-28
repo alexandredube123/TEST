@@ -9,6 +9,9 @@ RPG de sorciers, Angleterre 1981. Personnages R6.
 | ReplicatedStorage/WZ/Parkour | glissade, saut de glissade, vault, escalade, course au mur, esquive, vol en fumée |
 | ReplicatedStorage/WZ/Fumee | effet de fumée (client) |
 | ReplicatedStorage/WZ/Looks | apparence : yeux, cheveux, tenues, couleurs, et comment les poser sur le personnage |
+| ReplicatedStorage/WZ/Art | numéros et tailles des images de l'interface |
+| ReplicatedStorage/WZ/Hud | vie, mana et cases de sorts |
+| ReplicatedStorage/WZ/Grimoire | interface du grimoire ouvert (touche H) |
 | ReplicatedStorage/WZ/SpellFX | effets des sorts |
 | ReplicatedStorage/WZ/Decor | rayons vers les murs, rebords et obstacles |
 | ReplicatedStorage/WZ/Son | sons et poussière |

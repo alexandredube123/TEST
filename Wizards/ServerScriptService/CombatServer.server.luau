@@ -32,17 +32,25 @@ local function giveWand(char, name)
 	w.Transparency = 1
 	if char:FindFirstChild("WandHip") then char.WandHip:Destroy() end
 	local torso = char:WaitForChild("Torso")
-	local function pin(part, c0, c1)
+	local function pin(part, c0, c1, to)
 		part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.Massless = false, false, false, false, true
 		local weld = Instance.new("Weld")
-		weld.Part0, weld.Part1, weld.C0, weld.C1 = torso, part, c0, c1
+		weld.Part0, weld.Part1, weld.C0, weld.C1 = to or torso, part, c0, c1
 		weld.Parent = part
 		part.Parent = char
 	end
 	local hip = src:Clone()
 	hip.Name = "WandHip"
 	pin(hip, Cfg.Hip, CFrame.new(hip:GetAttribute("Grip")))
-
+	-- le grimoire, à la ceinture dans le dos, à gauche. Corps l'ouvre et le déplace
+	local book
+	for _, n in { "BookBack", "BookFront", "BookSpine", "BookStrap" } do
+		if char:FindFirstChild(n) then char[n]:Destroy() end
+		local p = WZ.GrimoireModel[n]:Clone()
+		local off = p:GetAttribute("Offset")
+		pin(p, if book then book:GetAttribute("Offset"):Inverse() else Cfg.Book.Hip, off:Inverse(), book)
+		book = book or p
+	end
 end
 
 local function register(char, player)

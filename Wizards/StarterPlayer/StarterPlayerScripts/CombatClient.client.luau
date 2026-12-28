@@ -8,6 +8,7 @@ local Cfg = require(WZ:WaitForChild("Config"))
 local Spell = require(WZ:WaitForChild("SpellFX"))
 local Combat, FX = WZ:WaitForChild("Combat"), WZ:WaitForChild("FX")
 local Parkour = require(WZ:WaitForChild("Parkour"))
+local Grimoire = require(WZ:WaitForChild("Grimoire"))
 require(WZ:WaitForChild("Fumee")) -- nuages de fumée de tous les personnages
 local ctx = RS:WaitForChild("Inputs"):WaitForChild("CombatContext")
 local player = Players.LocalPlayer
@@ -45,7 +46,7 @@ end
 local function setSpeed()
 	if not me then return end
 	local now, w = os.clock(), Cfg.Walk
-	me.base = if now < me.stun then w.stun elseif now < me.parrying then w.parry elseif now < me.busy then w.attack elseif me.sprint then w.sprint else w.base
+	me.base = if now < me.stun then w.stun elseif now < me.parrying then w.parry elseif now < me.busy then w.attack elseif me.sprint and not me.book then w.sprint else w.base
 end
 
 -- attaque, sort, parade ou esquive : stance de combat pendant quelques secondes, puis retour au repos
@@ -70,7 +71,7 @@ end
 
 function attack()
 	local now = os.clock()
-	if not me or not me.armed or me.move or now < me.ready or now < me.stun or me.hum.Health <= 0 then return end
+	if not me or not me.armed or me.book or me.move or now < me.ready or now < me.stun or me.hum.Health <= 0 then return end
 	if now < me.daze then
 		me.queued = me.daze - now < 0.2 -- encore sonné : un clic tout à la fin est gardé
 		return
@@ -92,7 +93,7 @@ end
 local function cast(slot)
 	local now, name = os.clock(), Cfg.Slots[slot]
 	local m = Cfg.Spells[name]
-	if not m or not me or not me.armed or me.move or now < me.ready or now < me.stun or now < me.daze or now < me.parrying or now < me.busy or me.hum.Health <= 0 then return end
+	if not m or not me or not me.armed or me.book or me.move or now < me.ready or now < me.stun or now < me.daze or now < me.parrying or now < me.busy or me.hum.Health <= 0 then return end
 	if now < (me.cool[name] or 0) or (me.char:GetAttribute("Mana") or 0) < m.mana then return end
 	me.cool[name] = now + m.cooldown
 	Combat:FireServer("Cast", name)
@@ -123,7 +124,7 @@ end
 -- parade : un appui = un geste. Elle chasse le sort sur le côté, une fois à droite, une fois à gauche
 local function parry()
 	local now = os.clock()
-	if not me or not me.armed or me.move or now < me.ready or now < me.stun or now < me.parryReady or me.hum.Health <= 0 then return end
+	if not me or not me.armed or me.book or me.move or now < me.ready or now < me.stun or now < me.parryReady or me.hum.Health <= 0 then return end
 	if now < me.busy then
 		if now < me.last + Cfg.M1[me.casting].cast + 0.05 then return end -- le sort part d'abord, puis la parade coupe la fin du geste
 		me.last += 1e-4
@@ -181,7 +182,7 @@ end)
 -- Z : sortir ou ranger la baguette
 local function equip(on)
 	local now = os.clock()
-	if not me or me.armed == on or me.char:GetAttribute("Disarmed") or me.move or now < me.ready or now < me.busy or now < me.stun or now < me.parrying or me.hum.Health <= 0 then return end
+	if not me or me.armed == on or me.book or me.char:GetAttribute("Disarmed") or me.move or now < me.ready or now < me.busy or now < me.stun or now < me.parrying or me.hum.Health <= 0 then return end
 	me.armed = on
 	me.ready = now + (if on then 0.5 else 0.7)
 	me.combat = 0
@@ -197,6 +198,45 @@ ctx:WaitForChild("Wand").Pressed:Connect(function()
 	if me then equip(not me.armed) end
 end)
 
+-- H : prendre le grimoire à la ceinture et l'ouvrir ; H encore : le refermer et le ranger
+local function closeBook(cut) -- cut : lâché tout de suite (coup reçu, esquive, saut de mur...)
+	local s = me
+	if not s or not s.book or (s.book ~= "read" and not cut) then return end
+	Grimoire.close()
+	local mark = {}
+	s.bookMark = mark
+	for _, n in { "BookOpen", "BookRead", "BookClose" } do
+		if s.tr[n].IsPlaying then s.tr[n]:Stop(0.05) end
+	end
+	s.book = nil
+	if not cut then
+		s.book = "close"
+		s.tr.BookClose:Play(0.05)
+		task.delay(Cfg.Book.close, function()
+			if s.bookMark == mark then s.book = nil end
+		end)
+	end
+	setSpeed()
+end
+local function openBook()
+	local s, now = me, os.clock()
+	if not s or s.move or now < s.ready or now < s.busy or now < s.stun or now < s.parrying or s.hum.Health <= 0 or s.hum.Sit or player.PlayerGui:FindFirstChild("LookMenu") and player.PlayerGui.LookMenu.Enabled then return end
+	local mark = {}
+	s.book, s.bookMark, s.combat = "open", mark, 0
+	setSpeed()
+	s.tr.BookOpen:Play(0.05)
+	task.delay(Cfg.Book.open, function()
+		if s.bookMark ~= mark or me ~= s then return end
+		s.book = "read"
+		s.tr.BookRead:Play(0.1)
+		Grimoire.open()
+	end)
+end
+ctx:WaitForChild("Book").Pressed:Connect(function()
+	if UIS:GetFocusedTextBox() then return end
+	if me and me.book then closeBook() else openBook() end
+end)
+
 Parkour.bind(ctx, function() return me end)
 
 local function onChar(char)
@@ -208,6 +248,7 @@ local function onChar(char)
 		s.tr[k] = animator:LoadAnimation(a)
 	end
 	hum.WalkSpeed = Cfg.Walk.base
+	Grimoire.close()
 	me = s
 	Parkour.spawn(s)
 	char:GetAttributeChangedSignal("Disarmed"):Connect(function()
@@ -280,6 +321,7 @@ end)
 RunService.PreSimulation:Connect(function(dt)
 	if not me or not me.root.Parent then return end
 	Parkour.step(me, dt)
+	if me.book and (me.move or os.clock() < me.stun or me.hum.Health <= 0) then closeBook(true) end
 	local attacking = os.clock() < me.busy
 
 	-- idle et marche
@@ -295,7 +337,7 @@ RunService.PreSimulation:Connect(function(dt)
 		if pose then tr[pose]:Play(slow and 0.4 or 0.2) end
 		me.pose = pose
 	end
-	local fast = me.sprint and not attacking and os.clock() >= me.parrying and vel.Magnitude > 13
+	local fast = me.sprint and not me.book and not attacking and os.clock() >= me.parrying and vel.Magnitude > 13
 	local gait = if not walking then nil
 		elseif fast then (me.armed and "Sprint" or "SprintFree")
 		elseif fight then "CombatWalk"
@@ -346,36 +388,4 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 end)
 
--- HUD provisoire (remplacé quand tes images d'UI seront prêtes)
-local gui = Instance.new("ScreenGui")
-gui.Name, gui.ResetOnSpawn, gui.IgnoreGuiInset = "CombatHUD", false, true
-gui.Parent = player:WaitForChild("PlayerGui")
-local function bar(y, h, col)
-	local bg = Instance.new("Frame")
-	bg.AnchorPoint, bg.Position, bg.Size = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, y), UDim2.fromOffset(320, h)
-	bg.BackgroundColor3, bg.BorderSizePixel = Color3.fromRGB(18, 26, 29), 0
-	local st = Instance.new("UIStroke")
-	st.Color, st.Thickness, st.Parent = Color3.fromRGB(128, 134, 134), 2, bg
-	local f = Instance.new("Frame")
-	f.Size, f.BackgroundColor3, f.BorderSizePixel, f.Parent = UDim2.fromScale(1, 1), col, 0, bg
-	bg.Parent = gui
-	return f, bg
-end
-local hp = bar(-46, 14, Color3.fromRGB(142, 52, 44))
-local mana = bar(-28, 10, Color3.fromRGB(84, 146, 150))
--- case du sort 1, provisoire aussi
-local shade, slot = bar(-72, 44, Color3.fromRGB(10, 14, 16))
-slot.Size, shade.AnchorPoint, shade.Position, shade.BackgroundTransparency = UDim2.fromOffset(44, 44), Vector2.new(0, 1), UDim2.fromScale(0, 1), 0.25
-slot.BackgroundColor3 = Cfg.Spells[Cfg.Slots[1]].color:Lerp(Color3.fromRGB(18, 26, 29), 0.55)
-local key = Instance.new("TextLabel")
-key.BackgroundTransparency, key.Size, key.Text, key.TextSize, key.TextColor3, key.ZIndex = 1, UDim2.fromScale(1, 1), "1", 22, Color3.fromRGB(222, 211, 186), 2
-key.FontFace, key.Parent = Font.fromEnum(Enum.Font.SpecialElite), slot
-while true do
-	task.wait(0.1)
-	if me and me.char.Parent then
-		hp.Size = UDim2.fromScale(math.clamp(me.hum.Health / me.hum.MaxHealth, 0, 1), 1)
-		local n = Cfg.Slots[1]
-		shade.Size = UDim2.fromScale(1, math.clamp(((me.cool[n] or 0) - os.clock()) / Cfg.Spells[n].cooldown, 0, 1))
-		mana.Size = UDim2.fromScale((me.char:GetAttribute("Mana") or 0) / Cfg.Mana.max, 1)
-	end
-end
+require(WZ:WaitForChild("Hud")).start(function() return me end)

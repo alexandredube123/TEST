@@ -12,7 +12,7 @@ local PI = math.pi
 
 -- geste : durée du passage vers lui (secondes). Tout le reste (repos, marche...) est de la locomotion
 local FADE = {
-	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
+	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, BookOpen = 0.12, BookRead = 0.12, BookClose = 0.1, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
 	Slide = 0.13, SlideJump = 0.11, Vault = 0.13, Mantle = 0.12, WallUp = 0.07, Climb = 0.15, WallRunLeft = 0.16, WallRunRight = 0.16,
 	SmokeIn = 0.08, SmokeOut = 0.05, DodgeL = 0.08, DodgeR = 0.08, DodgeB = 0.08, DodgeF = 0.08, Roll = 0.07,
 }
@@ -20,6 +20,7 @@ local PLANTED = { Slide = true, SlideJump = true, Vault = true, Mantle = true, W
 local FREE_LEGS = { WallUp = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, Roll = true } -- acrobaties : elles suivent le torse exactement
 local ARM_LAG = { Vault = 0.08, SlideJump = 0.1, WallRunLeft = 0.1, WallRunRight = 0.1, Slide = 0.08 }
 local ONE_ARM = { Draw = true, Sheathe = true } -- en mouvement, seul le bras de la baguette fait le geste : le reste continue de courir
+local HEMS = { CoatHemR = { "Right Leg" }, CoatHemL = { "Left Leg" }, CoatHemB = { "Right Leg", "Left Leg" } } -- pans du manteau et jambes qui les poussent
 local STANCES = { Idle = true, IdleFree = true, Combat = true }
 local WALK = { Idle = "Walk", IdleFree = "WalkFree", Combat = "CombatWalk" }
 
@@ -61,6 +62,11 @@ local function fromVector(v)
 end
 local function clampLength(v, limit)
 	return if v.Magnitude > limit then v.Unit * limit else v
+end
+-- 0 avant a, 1 après b, en douceur entre les deux
+local function ramp(a, b, t)
+	local u = math.clamp((t - a) / (b - a), 0, 1)
+	return u * u * (3 - 2 * u)
 end
 local function wrap(a) return (a + PI) % (2 * PI) - PI end
 
@@ -432,7 +438,7 @@ local function step(rig, dt)
 	if weld and pose["Right Leg"] and motors["Right Leg"] then
 		local motor = motors["Right Leg"]
 		local leg = motor.C0 * pose["Right Leg"] * motor.C1:Inverse() -- dans le repère du torse
-		local from, need = Cfg.Hip.Position, 0.32 -- 0,32 radian : l'angle au repos
+		local from, need = Cfg.Hip.Position + (if rig.char:GetAttribute("Coat") then Cfg.Book.wand else Vector3.zero), 0.32 -- 0,32 radian : l'angle au repos
 		for _, y in { 1, 0.3, -0.4, -1 } do
 			local p = leg * Vector3.new(0.1, y, -0.5)
 			local below = from.Y - p.Y
@@ -440,6 +446,79 @@ local function step(rig, dt)
 		end
 		rig.wandUp = approach(rig.wandUp or 0.32, math.min(need, 1.35), if need > (rig.wandUp or 0.32) then 40 else 9, dt)
 		weld.C0 = CFrame.new(from) * CFrame.Angles(rig.wandUp - 0.32, 0, 0) * Cfg.Hip.Rotation
+	end
+
+	-- le bas du manteau : chaque pan s'écarte juste assez pour laisser passer la jambe
+	if rig.char:GetAttribute("Coat") then
+		rig.hems = rig.hems or {}
+		for name, sides in HEMS do
+			local hem = rig.char:FindFirstChild(name)
+			local w = hem and hem:FindFirstChildOfClass("Weld")
+			if not w then continue end
+			local out = if name == "CoatHemB" then 1 else -1
+			local need = if out == 1 then 0.03 else 0.05
+			for _, joint in sides do
+				local motor = motors[joint]
+				if not (motor and pose[joint]) then continue end
+				local leg = motor.C0 * pose[joint] * motor.C1:Inverse()
+				for y = 1, -0.4, -0.2 do
+					local p = leg * Vector3.new(0, y, 0.52 * out)
+					local over = p.Z * out - 0.6
+					if over > 0 and p.Y < -0.7 then need = math.max(need, math.atan2(over, math.max(-1 - p.Y, 0) + 0.24)) end
+				end
+			end
+			local now = rig.hems[name] or need
+			now = approach(now, math.min(need, 1.15), if need > now then 34 else 9, dt)
+			rig.hems[name] = now
+			w.C0 = CFrame.new(0, -1, 0.645 * out) * CFrame.Angles(-now * out, 0, 0) * CFrame.new(0, 1, -0.645 * out) * hem:GetAttribute("Offset")
+		end
+	end
+
+	-- le grimoire : à la ceinture, puis dans la main gauche. Il s'ouvre et se ferme avec le geste
+	local book = rig.char:FindFirstChild("BookBack")
+	local tie = book and book:FindFirstChildOfClass("Weld")
+	if tie and pose["Left Arm"] then
+		local B, t = Cfg.Book, action and action.time or 0
+		local held, open, cut = 0, 0, false
+		if current == "BookOpen" then
+			held, open = ramp(0.25, 0.36, t), ramp(0.68, 0.95, t)
+		elseif current == "BookRead" then
+			held, open = 1, 1
+		elseif current == "BookClose" then
+			held, open = 1 - ramp(0.52, 0.62, t), 1 - ramp(0.06, 0.3, t)
+		else -- geste interrompu : il retourne vite à sa place
+			held, open, cut = approach(rig.held or 0, 0, 12, dt), approach(rig.open or 0, 0, 16, dt), true
+			if held < 0.005 then held, open = 0, 0 end
+		end
+		rig.held, rig.open = held, open
+		-- la baguette passe à la hanche le temps de la lecture : les deux mains sont libres
+		local stash = current == "BookRead" or (current == "BookOpen" and t > 0.2) or (current == "BookClose" and t < 0.7)
+		if stash ~= (rig.stash or false) and wand and hip then
+			rig.stash = stash
+			if stash and wand.Transparency == 0 then
+				rig.stashed, wand.Transparency, hip.Transparency = true, 1, 0
+			elseif rig.stashed and not stash then
+				rig.stashed, wand.Transparency, hip.Transparency = nil, 0, 1
+			end
+		end
+		local at = B.Hip
+		if rig.char:GetAttribute("Coat") then at = CFrame.new(0, 0, B.coat) * at end
+		if held > 0 then
+			local motor = motors["Left Arm"]
+			at = at:Lerp(motor.C0 * pose["Left Arm"] * motor.C1:Inverse() * B.Grip, held)
+			if cut then at = CFrame.new(-2.4 * held * (1 - held), 0, 0) * at end -- par le côté, jamais à travers le corps
+		end
+		tie.C0 = at
+		if open ~= rig.opened then
+			rig.opened = open
+			local a, back = math.rad(B.angle) * open, book:GetAttribute("Offset"):Inverse()
+			local front, spine, strap = rig.char:FindFirstChild("BookFront"), rig.char:FindFirstChild("BookSpine"), rig.char:FindFirstChild("BookStrap")
+			if front and spine and strap then
+				front:FindFirstChildOfClass("Weld").C0 = back * CFrame.Angles(0, -a, 0)
+				spine:FindFirstChildOfClass("Weld").C0 = back * CFrame.Angles(0, -a / 2, 0) * CFrame.new(-B.thick / 2 * a / PI, 0, 0)
+				strap.Transparency = if open > 0.02 then 1 else 0
+			end
+		end
 	end
 
 	rig.before, rig.out, rig.dt = rig.out, pose, dt

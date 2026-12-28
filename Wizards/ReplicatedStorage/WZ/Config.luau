@@ -31,6 +31,10 @@ local C = {
 		Parried = id(108664507288105),
 		-- sorts
 		CastDisarm = id(137356429053970),
+		-- grimoire : le prendre à la ceinture et l'ouvrir, le lire, le refermer et le ranger
+		BookOpen = id(79296298149939),
+		BookRead = id(140274098208733),
+		BookClose = id(74082600524736),
 		-- parkour de Kagura et esquive (le saut, la chute et la réception sont faits par Corps)
 		Slide = id(134819039854943),
 		SlideJump = id(112937492336690),
@@ -82,7 +86,7 @@ local C = {
 
 	-- sorts à apprendre. Mêmes champs que M1, plus : mana, cooldown, anim, color, et leur effet propre
 	Spells = {
-		Disarm = { name = "Exarmo", anim = "CastDisarm", cast = 0.3, len = 0.74, dmg = 4, speed = 92, radius = 0.85, size = 0.95, mana = 22, cooldown = 7, knock = 24, disarm = 3, color = Color3.fromRGB(226, 38, 44) }, -- disarm : secondes sans baguette
+		Disarm = { name = "Exarmo", text = "A red bolt that throws the wand out of your opponent's hand.", anim = "CastDisarm", cast = 0.3, len = 0.74, dmg = 4, speed = 92, radius = 0.85, size = 0.95, mana = 22, cooldown = 7, knock = 24, disarm = 3, color = Color3.fromRGB(226, 38, 44) }, -- disarm : secondes sans baguette
 	},
 	Slots = { "Disarm" }, -- touche 1, 2, 3... (viendra du grimoire)
 	Parkour = {
@@ -103,6 +107,15 @@ local C = {
 
 	-- la baguette rangée à la hanche droite : place de la main et direction, dans le repère du torse
 	Hip = CFrame.fromMatrix(Vector3.new(1.02, -0.74, -0.68), Vector3.new(0.9986, 0.0511, 0.0164), Vector3.new(0.0537, -0.9511, -0.3043)), -- pointe un peu vers l'avant ; Corps la relève quand la cuisse avance
+	-- le grimoire. Son repère : la charnière, x vers la tranche, z vers la couverture. Hip : dans le repère du torse ; Grip : dans la main gauche
+	Book = {
+		Hip = CFrame.new(-0.8, -0.62, 0.645) * CFrame.Angles(0, 0, math.rad(-9)),
+		Grip = CFrame.new(0.5511, -1.2244, -0.4249, 0.8989, -0.2128, 0.383, -0.4257, -0.2182, 0.8781, -0.1033, -0.9524, -0.2867),
+		coat = 0.21, -- repoussé d'autant quand on porte un manteau
+		wand = Vector3.new(0.12, 0, -0.2), -- et la baguette aussi
+		angle = 172, thick = 0.23, -- ouverture en degrés, épaisseur du livre
+		open = 1, close = 0.87, -- secondes avant l'interface, puis pour le ranger
+	},
 	DrawAt = 0.18, -- moment où la main l'attrape
 	SheatheAt = 0.44, -- moment où elle est rangée
 	DefaultWand = "StandardIssue",
