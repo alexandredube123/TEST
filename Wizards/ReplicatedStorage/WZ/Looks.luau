@@ -24,9 +24,29 @@ L.Lists = {
 		{ name = "Scarred", img = id(113255066966313), tint = id(119658008589911) },
 		{ name = "Pale", img = id(84099312838804) },
 	},
-	Brows = {},
-	Nose = {},
-	Mouth = {},
+	-- sourcils : gris clair, la couleur des cheveux les teinte
+	Brows = {
+		{ name = "Natural", tint = id(123240279691508) },
+		{ name = "Thick", tint = id(94366406247586) },
+		{ name = "Thin", tint = id(104986117408330) },
+		{ name = "Angry", tint = id(137553545677727) },
+		{ name = "Worried", tint = id(89522873159929) },
+	},
+	Nose = {
+		{ name = "Straight", img = id(83559562095358) },
+		{ name = "Short", img = id(82063684204171) },
+		{ name = "Long", img = id(135326687295998) },
+		{ name = "Broad", img = id(74216919647070) },
+		{ name = "Hooked", img = id(103348674576152) },
+		{ name = "Broken", img = id(115903010302647) },
+	},
+	Mouth = {
+		{ name = "Neutral", img = id(92910064617567) },
+		{ name = "Smile", img = id(96808645484589) },
+		{ name = "Smirk", img = id(106220282495557) },
+		{ name = "Stern", img = id(109886588882171) },
+		{ name = "Parted", img = id(84431904152209) },
+	},
 	-- cheveux : { name = "Mullet", mesh = "nom du modèle dans WZ.Hair" }
 	Hair = {
 		{ name = "Curtains", mesh = "Curtains" },
@@ -157,6 +177,7 @@ function L.apply(char, look)
 
 	-- tenue, puis cheveux
 	local outfit = L.Lists.Outfit[look.Outfit]
+	char:SetAttribute("Outfit", outfit and outfit.model) -- la fumée s'en sert pour la couleur des morceaux
 	local wardrobe = outfit and script.Parent.Outfits:FindFirstChild(outfit.model)
 	for _, src in wardrobe and wardrobe:GetChildren() or {} do
 		local limb = char:FindFirstChild(src.Name)

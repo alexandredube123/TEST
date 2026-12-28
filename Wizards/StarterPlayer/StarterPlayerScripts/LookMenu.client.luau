@@ -340,9 +340,11 @@ task.spawn(check)
 task.spawn(function()
 	local t = {}
 	for _, x in WZ:WaitForChild("Outfits"):GetDescendants() do table.insert(t, x) end
-	for _, e in Looks.Lists.Eyes do
-		table.insert(t, e.img)
-		table.insert(t, e.tint)
+	for _, k in { "Eyes", "Brows", "Nose", "Mouth" } do
+		for _, e in Looks.Lists[k] do
+			if e.img then table.insert(t, e.img) end
+			if e.tint then table.insert(t, e.tint) end
+		end
 	end
 	pcall(ContentProvider.PreloadAsync, ContentProvider, t)
 end)

@@ -343,11 +343,12 @@ local function step(rig, dt)
 		rig.lagV += ((pull - rig.lag) * 120 - rig.lagV * 14) * h
 		rig.lag += rig.lagV * h
 	end
-	rig.lagW = approach(rig.lagW, if action then ARM_LAG[current] or 0 else 0.12, 14, dt)
+	rig.lagW = approach(rig.lagW, if action then ARM_LAG[current] or 0 elseif stance == "Combat" then 0.02 else 0.12, 14, dt) -- en stance, les bras restent fermes
 	local lag = clampLength(rig.lag, 34) * math.rad(0.95) * rig.lagW
+	local sway = math.sin(rig.phase * 2 * PI) * math.rad(2.2) * ground * (if stance == "Combat" and not action then 1 else 0) -- en stance : un seul petit balancement par pas
 	for side, joint in { [1] = "Right Arm", [-1] = "Left Arm" } do
 		local shoulder = motors[joint].C0.Rotation
-		pose[joint] = shoulder:Inverse() * CFrame.Angles(lag.Z, 0, -lag.X + side * (-0.7 * lag.Y - rig.dip * 0.35 * free) + 0.05 * rig.turn * rig.lagW) * shoulder * pose[joint]
+		pose[joint] = shoulder:Inverse() * CFrame.Angles(lag.Z + side * sway, 0, -lag.X + side * (-0.7 * lag.Y - rig.dip * 0.35 * free) + 0.05 * rig.turn * rig.lagW) * shoulder * pose[joint]
 	end
 
 	-- la tête continue de regarder devant, et regarde un peu dans le virage

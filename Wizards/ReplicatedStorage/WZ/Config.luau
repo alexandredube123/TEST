@@ -71,9 +71,9 @@ return {
 		Accel = { up = 26, down = 34, ground = 20, air = 5, max = 38 }, -- prise de vitesse, ralentissement, puis perte d'élan au sol et en l'air
 		DoubleTap = 0.3, -- temps maximum entre les deux W pour sprinter
 		Slide = { push = 5, max = 34, min = 13, friction = 17, slope = 60, time = 1.15, cooldown = 0.6 }, -- Shift (ou C) en courant : on garde sa vitesse, le sol freine, une pente relance
-		SlideJump = { push = 6, max = 38, up = 45 }, -- saut pendant une glissade : la vitesse de la glissade + push
+		SlideJump = { push = 6, max = 38, up = 37 }, -- saut pendant une glissade : la vitesse de la glissade + push
 		WallRun = { speed = 22, max = 32, time = 1.45, tilt = 5 }, -- il garde sa vitesse d'arrivée, qui descend vers speed
-		WallJump = { away = 20, keep = 0.8, max = 32, up = 44, above = 47 }, -- keep : part de l'élan gardée ; above : saut vers le haut, face au mur
+		WallJump = { away = 20, keep = 0.8, max = 32, up = 40, above = 45 }, -- keep : part de l'élan gardée ; above : saut vers le haut, face au mur
 		Climb = { speed = 8, time = 3 }, -- après ce temps il lâche le mur
 		Mantle = 0.52, -- se hisser sur un rebord
 		Vault = { min = 0.34, max = 0.44 }, -- secondes pour passer. -- passer un obstacle (tout seul en sprintant, sinon avec Espace)
