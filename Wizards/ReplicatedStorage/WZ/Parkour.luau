@@ -198,11 +198,14 @@ local function slide()
 	align.CFrame, align.Parent = CFrame.lookAlong(Vector3.zero, direction), root
 	s.hum.AutoRotate = false
 	local turning = 0
-	local began, dust, dt, hit, frozen = os.clock(), 0, 1 / 60, false, false
+	local began, dust, dt, hit, frozen, idle = os.clock(), 0, 1 / 60, false, false, 0
 	while token == mine and alive(s) do
 		local time = os.clock() - began
 		local under = low(s)
 		if time > C.time + (if under then 2.5 else 0) or (speed < C.min and not under) then break end
+		-- plus aucune touche de déplacement : il se relève (sauf sous un plafond bas)
+		idle = if s.hum.MoveDirection.Magnitude > 0.05 then 0 else idle + dt
+		if idle > 0.08 and time > 0.12 and not under then break end
 		-- la poussée arrive en un dixième de seconde, puis le frottement gagne peu à peu
 		local gain = math.min(boost, C.push / 0.1 * dt)
 		boost -= gain
@@ -236,9 +239,8 @@ local function slide()
 	a:Destroy()
 	nextSlideAt = os.clock() + C.cooldown
 	if token ~= mine or not alive(s) then return end
-	carry = if hit then 0 else speed
-	if frozen then s.moveTrack:AdjustSpeed(1) end
-	if hit or s.hum.MoveDirection.Magnitude > 0.05 then stop(s) end -- sinon le clip finit de se relever tout seul
+	carry = if hit or idle > 0 then 0 else speed
+	stop(s) -- il se relève tout de suite, même arrêté : le clip, lui, reste couché
 	leave(s, mine)
 end
 -- saut pendant une glissade : il ramasse les jambes, pousse et part en grande enjambée

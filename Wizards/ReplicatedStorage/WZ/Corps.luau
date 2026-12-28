@@ -12,14 +12,16 @@ local PI = math.pi
 
 -- geste : durée du passage vers lui (secondes). Tout le reste (repos, marche...) est de la locomotion
 local FADE = {
-	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, BookOpen = 0.12, BookRead = 0.12, BookClose = 0.1, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
+	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, CastCrucio = 0.08, CrucioHold = 0.12, CastSectum = 0.08, Agony = 0.09, Door = 0.1, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, BookOpen = 0.12, BookRead = 0.12, BookClose = 0.1, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
 	Slide = 0.13, SlideJump = 0.11, Vault = 0.13, Mantle = 0.12, WallUp = 0.07, Climb = 0.15, WallRunLeft = 0.16, WallRunRight = 0.16,
 	SmokeIn = 0.08, SmokeOut = 0.05, DodgeL = 0.08, DodgeR = 0.08, DodgeB = 0.08, DodgeF = 0.08, Roll = 0.07, RollB = 0.07, RollL = 0.07, RollR = 0.07,
 }
-local PLANTED = { Slide = true, SlideJump = true, Vault = true, Mantle = true, WallUp = true, Climb = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, SmokeOut = true, DodgeL = true, DodgeR = true, DodgeB = true, DodgeF = true, Roll = true, RollB = true, RollL = true, RollR = true } -- les jambes viennent du clip
+local PLANTED = { Agony = true, Slide = true, SlideJump = true, Vault = true, Mantle = true, WallUp = true, Climb = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, SmokeOut = true, DodgeL = true, DodgeR = true, DodgeB = true, DodgeF = true, Roll = true, RollB = true, RollL = true, RollR = true } -- les jambes viennent du clip
 local FREE_LEGS = { WallUp = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, Roll = true, RollB = true, RollL = true, RollR = true } -- acrobaties : elles suivent le torse exactement
 local ARM_LAG = { Vault = 0.08, SlideJump = 0.1, WallRunLeft = 0.1, WallRunRight = 0.1, Slide = 0.08 }
-local ONE_ARM = { Draw = true, Sheathe = true } -- en mouvement, seul le bras de la baguette fait le geste : le reste continue de courir
+-- en mouvement, seul ce bras fait le geste : le reste continue de marcher ou de courir
+local WAND_ARM = { ["Right Arm"] = true, Katana = true }
+local ONE_ARM = { Draw = WAND_ARM, Sheathe = WAND_ARM, Door = { ["Left Arm"] = true } }
 local STANCES = { Idle = true, IdleFree = true, Combat = true }
 local WALK = { Idle = "Walk", IdleFree = "WalkFree", Combat = "CombatWalk" }
 
@@ -224,7 +226,7 @@ local function step(rig, dt)
 	if action and action.serial ~= rig.last then
 		fade = FADE[current]
 	elseif not action and rig.last ~= 0 then
-		fade = if PLANTED[rig.lastName] then 0.26 else 0.32
+		fade = if rig.lastName == "Slide" then 0.34 elseif PLANTED[rig.lastName] then 0.26 else 0.32
 	end
 	rig.last, rig.lastName = action and action.serial or 0, current
 
@@ -292,13 +294,19 @@ local function step(rig, dt)
 	if (current == "WallRunLeft" or current == "WallRunRight" or current == "Climb") then -- un pied pousse sur le mur
 		local clip = Clips.Get(current)
 		local p = action.time / clip.Length % 0.5
-		if (rig.wallP or 0) > p then
+		-- le chemin vraiment fait par les mains : immobile, il respire autour du même point et ne doit faire aucun bruit
+		local gone = (p - (rig.wallP or p) + 0.25) % 0.5 - 0.25
+		rig.wallP = p
+		rig.wallD = (rig.wallD or 0.4) + gone
+		if math.abs(rig.wallD) >= 0.5 then
+			rig.wallD = 0
 			Son.Play("StoneStep", root)
 			if current ~= "Climb" then
 				Son.Puff(root.CFrame:PointToWorldSpace(Vector3.new(if current == "WallRunRight" then 1.5 else -1.5, -2.2, 0.4)), -look, 2)
 			end
 		end
-		rig.wallP = p
+	else
+		rig.wallP, rig.wallD = nil, nil
 	end
 
 	-- pose de base : repos <-> marche <-> course, puis saut et chute, ou le geste en cours
@@ -312,7 +320,8 @@ local function step(rig, dt)
 	for _, joint in JOINTS do
 		if not motors[joint] then continue end
 		local frame = doing and sample(doing, joint, if doing.Loop then action.time % doing.Length else action.time)
-		local keep = if frame and ONE_ARM[current] and joint ~= "Right Arm" and joint ~= "Katana" then math.max(rig.move, rig.air) else 0
+		local arm = ONE_ARM[current]
+		local keep = if frame and arm and not arm[joint] then (if current == "Door" then 1 else math.max(rig.move, rig.air)) else 0
 		if not frame or keep > 0 then
 			local gesture = frame
 			frame = mix(
@@ -450,6 +459,7 @@ local function step(rig, dt)
 		rig.held, rig.open = held, open
 		-- la baguette passe à la hanche le temps de la lecture : les deux mains sont libres
 		local stash = current == "BookRead" or (current == "BookOpen" and t > 0.2) or (current == "BookClose" and t < 0.7)
+		local hip = rig.char:FindFirstChild("WandHip")
 		if stash ~= (rig.stash or false) and wand and hip then
 			rig.stash = stash
 			if stash and wand.Transparency == 0 then

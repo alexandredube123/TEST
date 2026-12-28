@@ -5,6 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local Art = require(script.Parent:WaitForChild("Art"))
 local Cfg = require(script.Parent:WaitForChild("Config"))
+local Families = require(script.Parent:WaitForChild("Families"))
 local player = Players.LocalPlayer
 local PENCIL, FAINT, CREAM = Color3.fromRGB(48, 42, 40), Color3.fromRGB(116, 100, 84), Color3.fromRGB(222, 211, 186)
 local HAND = Font.fromEnum(Enum.Font.IndieFlower)
@@ -86,6 +87,14 @@ local function codex()
 	title(page, LEFT, "Codex")
 	write(page, "What you learn about people, creatures and places is kept here.", LEFT, TOP + 78, 33, { Size = UDim2.fromOffset(WIDE, 120), TextWrapped = true })
 	write(page, "Nothing written yet.", LEFT, TOP + 210, 33, { TextColor3 = FAINT })
+	-- page de droite : qui il est
+	local family = player:GetAttribute("Family")
+	if not family then return end
+	title(page, RIGHT, (player:GetAttribute("FirstName") or "") .. " " .. family)
+	write(page, Families.Families[family].rarity .. " family", RIGHT, TOP + 78, 33, { TextColor3 = FAINT })
+	local bonus = Families.describe(family)
+	if #bonus == 0 then bonus = { "An ordinary name. Make it known." } end
+	for i, str in bonus do write(page, str, RIGHT, TOP + 84 + i * 50, 33) end
 end
 local function tarot()
 	title(page, LEFT, "Tarot")

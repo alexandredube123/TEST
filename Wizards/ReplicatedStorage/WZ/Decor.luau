@@ -6,6 +6,8 @@ local Parkour = {} -- repris de Kagura (KatanaParkour)
 
 local UP = Vector3.yAxis
 local FLAT = Vector3.new(1, 0, 1)
+local STEEP = 0.5 -- pente la plus raide où il peut se hisser (0.5 = 60 degrés)
+local ROOM = 2.5 -- profondeur qu'il faut pour se tenir sur un rebord
 local FOOT = 3 -- hauteur du centre du personnage au-dessus de ses pieds
 
 local params = RaycastParams.new()
@@ -128,13 +130,29 @@ function Parkour.Ledge(root: BasePart, wall: RaycastResult): Vector3?
 	local y = root.Position.Y
 	local above = Vector3.new(wall.Position.X, y + 4.2, wall.Position.Z) + into * 0.6
 	local top = cast(above, Vector3.new(0, -5.2, 0))
-	if not top or top.Normal.Y < 0.8 or top.Position.Y < y - 0.7 then
+	if not top or top.Normal.Y < STEEP or top.Position.Y < y - 0.7 then
 		return nil
+	end
+	-- appui de fenêtre, corniche, bandeau : le mur continue juste derrière, il n'y a pas la place de s'y tenir
+	-- on regarde depuis le corps, jamais depuis l'intérieur d'une pièce
+	local depth = math.max((top.Position - root.Position):Dot(into), 0.5)
+	for _, height in { 1.1, 2.7 } do
+		if isWall(cast(top.Position + UP * height - into * depth, into * (depth + ROOM - 0.5))) then
+			return nil
+		end
 	end
 	if cast(top.Position + UP * 0.1, UP * 4.6) or cast(root.Position, UP * math.max(top.Position.Y - y + 1.5, 1)) then
 		return nil
 	end
-	return top.Position + into * 0.9 + UP * FOOT
+	-- toit en pente : on pose les pieds sur le point le plus haut sous le corps, jamais dans les tuiles
+	local spot, side, ground = top.Position + into * 0.9, into:Cross(UP) * 0.9, top.Position.Y
+	for _, offset in { Vector3.zero, side, -side, into * 0.5, into * -0.4 } do
+		local floor = cast(spot + offset + UP * 3.2, UP * -5)
+		if floor then
+			ground = math.max(ground, floor.Position.Y)
+		end
+	end
+	return Vector3.new(spot.X, ground + FOOT, spot.Z)
 end
 
 -- obstacle à franchir : entre le genou et la poitrine. Renvoie { Top, To, Over, Rise (hauteur), Stair (escalier) }

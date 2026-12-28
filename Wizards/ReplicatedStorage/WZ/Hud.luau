@@ -59,7 +59,8 @@ function Hud.start(who)
 		hp.now = h
 		hp.late = if h >= hp.late then h elseif now > hp.wait then math.max(h, hp.late - dt * 0.55) else hp.late
 		hp.fill.Size, hp.lost.Size = UDim2.fromScale(h, 1), UDim2.fromScale(hp.late, 1)
-		local m = (me.char:GetAttribute("Mana") or 0) / Cfg.Mana.max
+		local most = me.char:GetAttribute("MaxMana") or Cfg.Mana.max
+		local m = (me.char:GetAttribute("Mana") or 0) / most
 		mana.now += (m - mana.now) * (1 - math.exp(-14 * dt))
 		mana.fill.Size = UDim2.fromScale(mana.now, 1)
 		for i, s in slots do
@@ -75,8 +76,8 @@ function Hud.start(who)
 			s.on.Visible = now < s.lit
 			s.shade.Size = UDim2.fromScale(0.74, 0.7 * left / spell.cooldown)
 			s.name.Text = if left > 0.05 then tostring(math.ceil(left)) else spell.name
-			s.name.TextSize = if left > 0.05 then 24 else 14
-			s.name.TextTransparency = if left <= 0.05 and m * Cfg.Mana.max < spell.mana then 0.55 else 0
+			s.name.TextSize = if left > 0.05 then 24 else math.min(14, math.floor(118 / #spell.name)) -- les noms longs tiennent dans la case
+			s.name.TextTransparency = if left <= 0.05 and m * most < spell.mana then 0.55 else 0
 		end
 	end)
 	task.spawn(function() game:GetService("ContentProvider"):PreloadAsync(Art.all()) end)

@@ -2,6 +2,8 @@
 -- Pour changer une image : modifie TEX, rien d'autre.
 local Cfg = require(script.Parent.Config)
 local TweenService = game:GetService("TweenService")
+local CollectionService = game:GetService("CollectionService")
+local Lighting = game:GetService("Lighting")
 
 local function id(n) return "rbxassetid://" .. n end
 local TEX = {
@@ -12,6 +14,7 @@ local TEX = {
 	arcs = id(77349530181954), -- planche 4x4
 	ring = id(124506952842013),
 	spark = id(78954961740372),
+	blade = id(109872090779544), -- fil brillant, en longueur
 }
 local COLOR = {
 	own = Color3.fromRGB(40, 200, 182),
@@ -82,8 +85,46 @@ local function newShot()
 end
 for _ = 1, 16 do table.insert(free, newShot()) end
 
+-- ---------- lames (Sectumsempra) : un arc fin fait de deux rubans, toujours face à la caméra, avec une ombre derrière
+local blades = {}
+local function newBlade()
+	local core = part(Vector3.one * 0.2)
+	local v = { core = core, beams = {} }
+	local function ribbon(back, width, tex, color, light, clear, z)
+		for _, side in { 1, -1 } do
+			local a = new("Attachment", core, { CFrame = if side == 1 then CFrame.identity else CFrame.Angles(0, math.pi, 0) })
+			local b = new("Attachment", core, {})
+			local beam = new("Beam", core, {
+				Attachment0 = a, Attachment1 = b, FaceCamera = true, Segments = 14, Texture = tex, TextureMode = Enum.TextureMode.Stretch,
+				Color = CS(color), LightEmission = light, LightInfluence = 0, Brightness = if light > 0.5 then 2 else 1, Transparency = clear, ZOffset = z, Enabled = false,
+			})
+			table.insert(v.beams, { beam = beam, a = a, b = b, side = side, back = back, width = width, turn = a.CFrame.Rotation, clear = clear })
+		end
+	end
+	ribbon(0.5, 1.7, TEX.blade, Color3.fromRGB(10, 12, 16), 0, NS({ K(0, 0.25), K(0.7, 0.5), K(1, 1) }), -0.2)
+	ribbon(0.12, 0.8, TEX.blade, Color3.fromRGB(150, 176, 196), 0.8, NS({ K(0, 0.35), K(1, 0.75) }), 0)
+	ribbon(0, 0.3, TEX.blade, Color3.fromRGB(240, 246, 250), 1, NS({ K(0, 0), K(0.8, 0.1), K(1, 0.6) }), 0.2)
+	v.light = new("PointLight", core, { Range = 9, Brightness = 0.7, Shadows = false, Enabled = false, Color = Color3.fromRGB(200, 216, 228) })
+	return v
+end
+for _ = 1, 4 do table.insert(blades, newBlade()) end
+-- w : largeur ; k : 1 = arc de face qui vole, 0 = trait droit posé sur un corps
+local function shape(v, w, k, thick)
+	for _, r in v.beams do
+		r.a.CFrame = CFrame.new(0, 0, r.back * k) * r.turn
+		r.b.CFrame = CFrame.new(r.side * w / 2, 0, (0.34 * w + r.back) * k) * CFrame.Angles(0, -r.side * 1.05 * k + (if r.side == 1 then 0 else math.pi), 0)
+		r.beam.CurveSize0, r.beam.CurveSize1 = w * 0.24, w * 0.18
+		r.beam.Width0, r.beam.Width1 = r.width * thick, 0
+	end
+end
+local function bladeOn(v, on)
+	for _, r in v.beams do r.beam.Enabled = on end
+	v.light.Enabled = on
+end
+
 local M = {}
 local live = {}
+local cuts = {} -- traits laissés un instant sur un corps coupé
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
 
@@ -106,6 +147,12 @@ local function release(key)
 	local p = live[key]
 	if not p then return end
 	live[key] = nil
+	if p.blade then
+		bladeOn(p.v, false)
+		p.v.core.CFrame = AWAY
+		table.insert(blades, p.v)
+		return
+	end
 	toggle(p.v, false)
 	task.delay(0.9, function()
 		p.v.core.CFrame = AWAY
@@ -113,9 +160,18 @@ local function release(key)
 	end)
 end
 
-function M.shot(key, idx, pos, dir, speed, char, mine, parried)
+function M.shot(key, idx, pos, dir, speed, char, mine, parried, n)
 	if live[key] then release(key) end
 	local m = Cfg.M1[idx]
+	if m.blade then
+		local v = table.remove(blades) or newBlade()
+		local tilt = math.rad(m.blade.tilt[n or 1] or 0)
+		shape(v, 1.4, 1, 1)
+		v.core.CFrame = CFrame.lookAlong(pos, dir) * CFrame.Angles(0, 0, tilt)
+		bladeOn(v, true)
+		live[key] = { v = v, pos = pos, dir = dir, speed = speed or m.speed, char = char, t = os.clock(), blade = m.blade, tilt = tilt, life = m.life }
+		return
+	end
 	local v = table.remove(free) or newShot()
 	paint(v, parried and COLOR.parry or m.color or mine and COLOR.own or COLOR.foe, m.size)
 	v.core.CFrame = CFrame.lookAlong(pos, dir)
@@ -144,6 +200,123 @@ function M.disarm(char, dir, duration)
 		v = dir * Vector3.new(1, 0, 1) * 15 + Vector3.new(0, 34, 0) + side * rng:NextNumber(-7, 7), spin = side * -17 + Vector3.new(0, rng:NextNumber(-5, 5), 0),
 	})
 	M.impact(wand.Position, Vector3.yAxis, "Disarm", Cfg.Spells.Disarm.color)
+end
+
+-- ---------- Crucio : un lien de foudre rouge, de la baguette au corps, qui change de forme sans arrêt
+local links, spare = {}, {}
+local JOINTS = 9
+local function newLink()
+	local core = part(Vector3.one * 0.2)
+	core.CFrame = CFrame.identity
+	local l = { core = core, at = {}, beams = {} }
+	for s = 1, 2 do -- deux éclairs
+		l.at[s] = {}
+		for i = 1, JOINTS do l.at[s][i] = new("Attachment", core, {}) end
+		for i = 1, JOINTS - 1 do
+			for k, w in { 0.62, 0.13 } do
+				table.insert(l.beams, new("Beam", core, {
+					Attachment0 = l.at[s][i], Attachment1 = l.at[s][i + 1], FaceCamera = true, Segments = 1, Width0 = w / s, Width1 = w / s, Texture = TEX.blade,
+					TextureMode = Enum.TextureMode.Stretch, LightEmission = 1, LightInfluence = 0, Brightness = if k == 1 then 1.4 else 2.4, Enabled = false,
+					Color = CS(if k == 1 then Color3.fromRGB(190, 8, 30) else Color3.fromRGB(255, 150, 150)), Transparency = NS(if k == 1 then 0.35 else 0.1),
+				}))
+			end
+		end
+	end
+	return l
+end
+spare[1] = newLink()
+local function tipOf(char)
+	local w = char:FindFirstChild("Wand")
+	local tip = w and w:FindFirstChild("Tip")
+	return tip and tip.WorldPosition
+end
+function M.hold(caster, victim)
+	M.unhold(caster)
+	local l = table.remove(spare) or newLink()
+	l.victim, l.next, l.flash = victim, 0, 0
+	for _, b in l.beams do b.Enabled = true end
+	links[caster] = l
+end
+function M.unhold(caster)
+	local l = links[caster]
+	if not l then return end
+	links[caster] = nil
+	for _, b in l.beams do b.Enabled = false end
+	table.insert(spare, l)
+end
+local function stepLinks(now)
+	for caster, l in links do
+		local a, body = tipOf(caster), l.victim:FindFirstChild("Torso")
+		if not a or not body or not caster.Parent then
+			M.unhold(caster)
+			continue
+		end
+		if now < l.next then continue end
+		l.next = now + 0.035
+		local b = body.Position + Vector3.new(rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.7, 0.9), 0)
+		local way = b - a
+		local cf = CFrame.lookAlong(a, way)
+		for s, list in l.at do
+			for i, at in list do
+				local x = (i - 1) / (JOINTS - 1)
+				local wide = math.sin(math.pi * x) * (0.25 + 0.022 * way.Magnitude) * (if s == 2 then 1.7 else 1)
+				at.WorldPosition = a + way * x + cf.RightVector * rng:NextNumber(-wide, wide) + cf.UpVector * rng:NextNumber(-wide, wide)
+			end
+		end
+		if now > l.flash then
+			l.flash = now + 0.16
+			M.impact(b, -way.Unit, "Curse", Color3.fromRGB(200, 12, 34))
+		end
+	end
+end
+
+-- ---------- la plaie : des gouttes sombres, plus nombreuses quand la victime court
+local wounds = {}
+local function watch(char)
+	local function change()
+		local level = char:GetAttribute("Bleed")
+		local torso = char:FindFirstChild("Torso")
+		if level and torso and not wounds[char] then
+			local at = new("Attachment", torso, { Position = Vector3.new(0, 0.2, -0.4) })
+			wounds[char] = { at = at, drops = new("ParticleEmitter", at, {
+				Texture = TEX.spark, Color = CS(Color3.fromRGB(96, 6, 12)), LightEmission = 0, LightInfluence = 0.6, Lifetime = NR(0.35, 0.7), Speed = NR(1, 4),
+				SpreadAngle = Vector2.new(70, 70), Acceleration = Vector3.new(0, -38, 0), Size = NS({ K(0, 0.34), K(1, 0.12) }), Squash = NS(0.5),
+				Orientation = Enum.ParticleOrientation.VelocityParallel, Transparency = NS(0.05), Rate = 4,
+			}) }
+		elseif not level and wounds[char] then
+			local w = wounds[char]
+			wounds[char] = nil
+			w.drops.Enabled = false
+			task.delay(1, function() w.at:Destroy() end)
+		end
+	end
+	char:GetAttributeChangedSignal("Bleed"):Connect(change)
+	char.Destroying:Once(function() wounds[char] = nil end)
+	change()
+end
+CollectionService:GetInstanceAddedSignal("Fighter"):Connect(watch)
+for _, c in CollectionService:GetTagged("Fighter") do task.spawn(watch, c) end
+local function stepWounds()
+	for char, w in wounds do
+		local root = char:FindFirstChild("HumanoidRootPart")
+		if root then w.drops.Rate = (3 + root.AssemblyLinearVelocity.Magnitude * 1.3) * (char:GetAttribute("Bleed") or 1) end
+	end
+end
+
+-- ---------- la magie interdite trouble la vue de celui qui la lance, et de celui qui la subit
+local haze = Lighting:FindFirstChild("Curse") or new("ColorCorrectionEffect", Lighting, { Name = "Curse" })
+local mood = { s = 0, c = 0, r = 0 }
+local GOAL = { cast = { s = -0.4, c = 0.05, r = 0.12 }, pain = { s = -0.25, c = 0.08, r = 0.36 }, none = { s = 0, c = 0, r = 0 } }
+local feeling = "none"
+function M.feel(kind) feeling = kind or "none" end
+local function stepMood(dt, now)
+	local g, k = GOAL[feeling], 1 - math.exp(-(if feeling == "none" then 3 else 7) * dt)
+	for n, v in mood do mood[n] = v + (g[n] - v) * k end
+	local beat = if feeling == "none" then 0 else 0.5 + 0.5 * math.sin(now * 9)
+	haze.Enabled = mood.c > 0.004
+	haze.Saturation, haze.Contrast = mood.s, mood.c * (0.8 + 0.4 * beat)
+	local r = mood.r * (0.75 + 0.25 * beat)
+	haze.TintColor = Color3.new(1, 1 - r, 1 - r)
 end
 local function fly(dt, now)
 	for i = #flights, 1, -1 do
@@ -188,9 +361,25 @@ end
 function M.step(dt)
 	local now = os.clock()
 	fly(dt, now)
+	stepLinks(now)
+	stepWounds()
+	stepMood(dt, now)
+	for i = #cuts, 1, -1 do
+		local c = cuts[i]
+		local x = (now - c.t) / 0.26
+		if x >= 1 or not c.torso.Parent then
+			bladeOn(c.v, false)
+			c.v.core.CFrame = AWAY
+			table.insert(blades, c.v)
+			table.remove(cuts, i)
+		else
+			shape(c.v, 5.2 * (1 - (1 - math.min(x * 3, 1)) ^ 3), 0.06, 1 - x)
+			c.v.core.CFrame = CFrame.lookAlong(c.torso.Position + c.off, c.dir) * CFrame.Angles(0, 0, c.tilt)
+		end
+	end
 	for key, p in live do
 		if p.hold then
-			if now > p.hold then release(key) end -- le serveur n'a pas confirmé : on retire
+			if now > p.hold or p.blade then release(key) end -- le serveur n'a pas confirmé : on retire
 			continue
 		end
 		local d = p.dir * (p.speed * dt)
@@ -199,7 +388,12 @@ function M.step(dt)
 		if r then
 			p.pos, p.hold = r.Position, now + 0.35
 			if not r.Instance:FindFirstAncestorWhichIsA("Model") or r.Instance.Anchored then
-				M.impact(r.Position, r.Normal, "Wall", p.v.light.Color)
+				M.impact(r.Position, r.Normal, if p.blade then "Gash" else "Wall", p.v.light.Color)
+				release(key)
+				continue
+			end
+			if p.blade then
+				M.cut(r.Instance:FindFirstAncestorWhichIsA("Model"), p.dir, p.tilt)
 				release(key)
 				continue
 			end
@@ -207,17 +401,47 @@ function M.step(dt)
 		else
 			p.pos += d
 		end
+		if p.blade then
+			-- elle s'ouvre en volant, puis s'éteint au bout de sa portée
+			local age = now - p.t
+			local u = math.min(age / 0.13, 1)
+			local left = math.clamp((p.life - age) / 0.16, 0, 1)
+			shape(p.v, 1.4 + (p.blade.width - 1.4) * (1 - (1 - u) ^ 2), 1, 0.35 + 0.65 * left)
+			p.v.core.CFrame = CFrame.lookAlong(p.pos, p.dir) * CFrame.Angles(0, 0, p.tilt)
+			if age > p.life + 0.1 then release(key) end
+			continue
+		end
 		p.v.core.CFrame = CFrame.lookAlong(p.pos, p.dir)
 		if now - p.t > Cfg.Life + 0.5 then release(key) end
 	end
 end
 
-function M.stop(key, pos, normal, kind)
+-- trait clair sur le corps, dans le sens de la lame, et quelques gouttes
+function M.cut(char, dir, tilt)
+	local torso = char and char:FindFirstChild("Torso")
+	if not torso then return end
+	for _, c in cuts do
+		if c.torso == torso and c.tilt == tilt and os.clock() - c.t < 0.2 then return end -- déjà montré avant la réponse du serveur
+	end
+	local v = table.remove(blades) or newBlade()
+	bladeOn(v, true)
+	local off = Vector3.new(0, 0.3, 0) - dir * 0.75
+	table.insert(cuts, { v = v, torso = torso, off = off, dir = dir, tilt = tilt, t = os.clock() })
+	M.impact(torso.Position + off, -dir, "Cut", Color3.fromRGB(110, 8, 14))
+end
+
+function M.stop(key, pos, normal, kind, idx, n, char)
 	local p = live[key]
+	local m = Cfg.M1[idx]
+	if m and m.blade and kind == "Hit" and char then
+		M.cut(char, -normal, math.rad(m.blade.tilt[n or 1] or 0))
+		release(key)
+		return
+	end
 	if not p then return end
 	local c = p.v.light.Color
 	release(key)
-	if kind ~= "Fade" then M.impact(pos, normal, kind, c) end
+	if kind ~= "Fade" then M.impact(pos, normal, if p.blade and kind == "Wall" then "Gash" else kind, c) end
 end
 function M.has(key) return live[key] ~= nil end
 
@@ -229,6 +453,9 @@ local KIND = {
 	Disarm = { burst = 4.6, arcs = 5, ring = 7, spark = 34, smoke = 7, light = 4 },
 	Wall = { burst = 3, arcs = 2.8, spark = 9, smoke = 5, light = 1.6 },
 	Hit = { burst = 3.6, arcs = 4, ring = 3.4, spark = 14, smoke = 6, light = 2 },
+	Curse = { arcs = 3.4, spark = 5, smoke = 1, light = 2.2, burst = 0.9 },
+	Cut = { spark = 16, smoke = 1, light = 0, dull = true },
+	Gash = { burst = 1.2, spark = 10, smoke = 4, light = 0.5 },
 	Parry = { burst = 4.2, arcs = 5, ring = 6, spark = 30, smoke = 3, light = 4.5, c = COLOR.parry },
 }
 local hits, hi = {}, 0
@@ -272,9 +499,10 @@ function M.impact(pos, normal, kind, color)
 			h[e]:Emit(1)
 		end
 	end
-	h.spark.Color = CS(c:Lerp(WHITE, 0.35), c)
+	h.spark.Color = CS(if k.dull then c else c:Lerp(WHITE, 0.35), c)
+	h.spark.LightEmission, h.spark.LightInfluence = if k.dull then 0 else 1, if k.dull then 0.6 else 0
 	h.spark:Emit(k.spark)
-	local b = k.burst
+	local b = k.burst or 1.4
 	h.smoke.Color, h.smoke.Size = CS(c:Lerp(Color3.fromRGB(66, 70, 76), 0.8), Color3.fromRGB(32, 34, 38)), NS({ K(0, b * 0.35), K(1, b * 0.9) })
 	h.smoke:Emit(k.smoke)
 	h.light.Color, h.light.Brightness = c, k.light

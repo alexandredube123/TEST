@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 local WZ = game:GetService("ReplicatedStorage"):WaitForChild("WZ")
 local Cfg = require(WZ.Config)
+local Families = require(WZ:WaitForChild("Families"))
 local Combat, FX = WZ.Combat, WZ.FX
 local G, MANA = Cfg.Guard, Cfg.Mana
 
@@ -57,6 +58,20 @@ local function giveWand(char, name)
 	end
 end
 
+-- les bonus de la famille du joueur
+local function lineage(s)
+	local b = Families.bonus(s.player and s.player:GetAttribute("Family"))
+	s.max, s.regen, s.power, s.window = MANA.max + (b.mana or 0), MANA.regen * (1 + (b.regen or 0)), 1 + (b.power or 0), b.parry or 0
+	s.mana = s.max
+	s.char:SetAttribute("MaxMana", s.max)
+	local health = 100 + (b.health or 0)
+	if s.player and s.hum.MaxHealth ~= health then
+		s.hum.MaxHealth = health
+		s.hum.Health = health
+	end
+end
+
+local release -- lâche la victime de Crucio (plus bas)
 local function register(char, player)
 	local hum = char:WaitForChild("Humanoid", 10)
 	local root = char:WaitForChild("HumanoidRootPart", 10)
@@ -67,14 +82,22 @@ local function register(char, player)
 	local s = {
 		char = char, hum = hum, root = root, player = player,
 		mana = MANA.max, combo = 0, lastAtk = 0, busy = 0, spent = 0,
+		max = MANA.max, regen = MANA.regen, power = 1, window = 0, -- changés par la famille
 		armed = player == nil, stun = 0, daze = 0, ready = {}, parryUntil = 0, parryAt = 0, side = 1, dodgeUntil = 0, dodgeAt = 0,
 	}
 	states[char] = s
 	giveWand(char, char:GetAttribute("WandName") or Cfg.DefaultWand)
-	char:SetAttribute("Mana", MANA.max)
+	lineage(s)
+	char:SetAttribute("Mana", s.max)
 	CollectionService:AddTag(char, "Fighter")
-	char.Destroying:Once(function() states[char] = nil end)
-	hum.Died:Once(function() states[char] = nil end)
+	local function gone()
+		if states[char] ~= s then return end
+		release(s)
+		if s.by then release(s.by) end
+		states[char] = nil
+	end
+	char.Destroying:Once(gone)
+	hum.Died:Once(gone)
 	return s
 end
 
@@ -82,7 +105,8 @@ end
 local function parry(s, side, now)
 	if not s.armed or s.char:GetAttribute("Smoke") or s.stun > now or s.pending or now - s.parryAt < G.cooldown - 0.12 then return false end
 	local ping = s.player and math.min(s.player:GetNetworkPing(), 0.15) or 0
-	s.parryAt, s.parryUntil, s.side, s.busy = now, now + G.window + ping, side, 0
+	release(s)
+	s.parryAt, s.parryUntil, s.side, s.busy = now, now + G.window + s.window + ping, side, 0
 	return true
 end
 
@@ -91,17 +115,18 @@ local function stun(s, kind, now)
 	local t = Cfg.Stun[kind]
 	s.stun, s.daze = math.max(s.stun, now + t.freeze), math.max(s.daze, now + t.daze)
 	s.pending, s.parryUntil = nil, 0
+	release(s)
 	if s.char:GetAttribute("Smoke") then s.char:SetAttribute("Smoke", nil) end -- un sort reçu le fait sortir de la fumée
 	s.char:SetAttribute("StunKind", kind)
 	s.char:SetAttribute("Stun", (s.char:GetAttribute("Stun") or 0) + 1)
 	if s.react then s.react(kind) end
 end
 
-local function finish(i, p, pos, normal, kind)
+local function finish(i, p, pos, normal, kind, hurt)
 	local n = #shots
 	shots[i] = shots[n]
 	shots[n] = nil
-	FX:FireAllClients("End", p.id, pos, normal, kind, p.idx)
+	FX:FireAllClients("End", p.id, pos, normal, kind, p.idx, p.n, hurt)
 end
 
 -- le sort n'est pas arrêté : il est chassé sur le côté et continue sa route
@@ -111,13 +136,13 @@ local function deflect(p, s, pos, now)
 	local caster = p.owner
 	if not p.parried and caster ~= s and states[caster.char] then stun(caster, "Parried", now) end -- celui qui a lancé le sort perd sa garde
 	p.parried = true
-	p.owner, p.dir, p.pos, p.born = s, dir, pos, now - Cfg.Life + G.life
+	p.owner, p.dir, p.pos, p.born, p.life = s, dir, pos, now, G.life
 	p.speed = math.min(p.speed * G.speed, G.maxSpeed)
 	p.params.FilterDescendantsInstances = { s.char }
-	s.mana = math.min(MANA.max, s.mana + MANA.parryGain)
+	s.mana = math.min(s.max, s.mana + MANA.parryGain)
 	s.parryUntil = math.max(s.parryUntil, now + 0.12) -- laisse parer deux sorts collés
 	s.parryAt = now - G.cooldown + G.reward
-	FX:FireAllClients("Deflect", p.id, pos, dir, p.speed, s.char, p.idx, caster.char)
+	FX:FireAllClients("Deflect", p.id, pos, dir, p.speed, s.char, p.idx, caster.char, p.n)
 end
 
 -- la baguette saute de la main, puis revient toute seule
@@ -138,20 +163,89 @@ local function disarm(s, dir, t)
 	end)
 end
 
+---------------------------------------------------------------- Crucio : tant que la touche est tenue, la victime est prise
+function release(s)
+	local h = s.hold
+	if not h then return end
+	s.hold = nil
+	local v = h.victim
+	v.by = nil
+	local now = os.clock()
+	v.stun, v.daze = now + 0.15, now + 0.45
+	s.busy, s.spent = now + 0.2, now
+	if v.char.Parent then v.char:SetAttribute("Agony", nil) end
+	FX:FireAllClients("HoldEnd", s.char, v.char)
+	if v.react then v.react(nil) end
+end
+local function seize(s, v, m, now)
+	if s.hold or v.by or states[s.char] ~= s or states[v.char] ~= v then return end
+	s.hold = { victim = v, m = m.hold, t = now, tick = now + m.hold.tick, seen = now }
+	v.by = s
+	v.char:SetAttribute("Agony", true)
+	FX:FireAllClients("Hold", s.char, v.char)
+	if v.react then v.react("Agony") end
+end
+local sight = RaycastParams.new()
+sight.FilterType = Enum.RaycastFilterType.Exclude
+local function stepHold(s, now, dt)
+	local h = s.hold
+	local v, m = h.victim, h.m
+	s.mana, s.spent, s.busy = s.mana - m.drain * dt, now, now + 0.1
+	v.stun, v.daze = now + 0.2, now + 0.4
+	local gap = v.root.Position - s.root.Position
+	local over = s.mana <= 0 or now - h.t > m.time or gap.Magnitude > m.range or not s.armed or (not s.keep and now - h.t > m.short)
+	if not over and now > h.seen then
+		h.seen = now + 0.2
+		sight.FilterDescendantsInstances = CollectionService:GetTagged("Fighter")
+		over = workspace:Raycast(s.root.Position + Vector3.new(0, 1, 0), gap, sight) ~= nil -- un mur coupe le lien
+	end
+	s.mana = math.max(s.mana, 0)
+	if over then return release(s) end
+	if now > h.tick then
+		h.tick += m.tick
+		v.hum:TakeDamage(m.dmg * s.power)
+	end
+end
+
+---------------------------------------------------------------- Sectumsempra : la plaie saigne quand la victime bouge
+local function wound(s, m, now)
+	local b = s.bleed or { left = 0, level = 0 }
+	b.m, b.till, b.left, b.level = m, now + m.time, math.min(b.left + m.max / 2, m.max), math.min(b.level + 1, 2)
+	b.at, b.quiet = s.root.Position, now
+	s.bleed = b
+	s.char:SetAttribute("Bleed", b.level)
+end
+local function stepWound(s, now, dt)
+	local b = s.bleed
+	local p = s.root.Position
+	local far = math.min((p - b.at).Magnitude, 90 * dt)
+	b.at = p
+	if far > 2.5 * dt then b.quiet = now end
+	local d = math.min((far * b.m.step + b.m.still * dt) * b.level / 2, b.left)
+	b.left -= d
+	s.hum:TakeDamage(d)
+	if b.left <= 0 or now > b.till or now - b.quiet > b.m.close then
+		s.bleed = nil
+		s.char:SetAttribute("Bleed", nil)
+	end
+end
+
 local function hitBody(i, p, s, pos, normal, now)
 	if now <= s.parryUntil and p.dir:Dot(s.root.CFrame.LookVector) < -0.2 then
 		return deflect(p, s, pos, now)
 	end
-	s.hum:TakeDamage(p.dmg)
 	local m = Cfg.M1[p.idx]
 	stun(s, if m.disarm and s.armed then "Disarmed" else "Hit", now)
+	s.hum:TakeDamage(p.dmg)
+	if m.bleed and s.hum.Health > 0 then wound(s, m.bleed, now) end
+	if m.hold and s.hum.Health > 0 and not p.parried then seize(p.owner, s, m, now) end
 	if m.disarm then disarm(s, p.dir, m.disarm) end
 	local k = Cfg.M1[p.idx].knock
 	if k then
 		local v = (p.dir * Vector3.new(1, 0, 1)) * k + Vector3.new(0, 14, 0)
 		if s.player then FX:FireClient(s.player, "Knock", v) else s.root.AssemblyLinearVelocity = v end
 	end
-	finish(i, p, pos, normal, "Hit")
+	finish(i, p, pos, normal, "Hit", s.char)
 end
 
 local function charOf(inst)
@@ -160,17 +254,17 @@ local function charOf(inst)
 	return m and states[m]
 end
 
-local function fire(s, idx, origin, dir, id)
+local function fire(s, idx, origin, dir, id, n)
 	local m = Cfg.M1[idx]
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { s.char }
 	local p = {
 		id = id, idx = idx, owner = s, dir = dir, pos = origin, born = os.clock(),
-		speed = m.speed, dmg = m.dmg, radius = m.radius, params = params,
+		speed = m.speed, dmg = m.dmg * s.power, radius = m.radius, params = params, life = m.life or Cfg.Life, n = n,
 	}
 	table.insert(shots, p)
-	FX:FireAllClients("Shot", id, idx, origin, dir, s.char)
+	FX:FireAllClients("Shot", id, idx, origin, dir, s.char, n)
 	-- à bout portant : rien ne doit passer entre le torse et la pointe de la baguette
 	local chest = s.root.Position + Vector3.new(0, 0.5, 0)
 	local r = workspace:Raycast(chest, origin - chest, params)
@@ -183,7 +277,7 @@ end
 
 -- spell : nom d'un sort de Cfg.Spells, ou rien pour un M1
 local function begin(s, now, spell)
-	if not s.armed or s.char:GetAttribute("Smoke") or s.stun > now or s.daze > now + 0.05 or now < s.busy - 0.08 then return end
+	if not s.armed or s.hold or s.char:GetAttribute("Smoke") or s.stun > now or s.daze > now + 0.05 or now < s.busy - 0.08 then return end
 	local cost = if spell then Cfg.Spells[spell].mana else MANA.m1
 	if s.mana < cost then return end
 	if spell then
@@ -195,7 +289,8 @@ local function begin(s, now, spell)
 	s.lastAtk, s.busy = now, now + Cfg.M1[idx].len
 	s.mana -= cost
 	s.spent = now
-	s.pending = { idx = idx, t = now }
+	s.pending = { idx = idx, t = now, n = 1 }
+	s.keep = spell ~= nil and Cfg.Spells[spell].hold ~= nil -- jusqu'à ce que le client dise que la touche est relâchée
 	return idx
 end
 
@@ -207,19 +302,26 @@ Combat.OnServerEvent:Connect(function(player, what, a, b, c)
 		begin(s, now)
 	elseif what == "Cast" then
 		if type(a) == "string" and Cfg.Spells[a] and table.find(Cfg.Slots, a) then begin(s, now, a) end
+	elseif what == "Release" then
+		s.keep = false
 	elseif what == "Fire" then
 		local q = s.pending
 		if not q or typeof(a) ~= "Vector3" or typeof(b) ~= "Vector3" or type(c) ~= "number" then return end
-		if now - q.t < Cfg.M1[q.idx].cast * 0.6 or now - q.t > 1 then return end
+		local m = Cfg.M1[q.idx]
+		local casts = m.casts or { m.cast }
+		if now - q.t < casts[q.n] * 0.6 or now - q.t > 1 then return end
 		if not (b.Magnitude > 0.9 and b.Magnitude < 1.1) or not ((a - s.root.Position).Magnitude < 9) then return end
-		s.pending = nil
-		fire(s, q.idx, a, b.Unit, player.UserId .. ":" .. c)
+		local n = q.n
+		q.n += 1
+		if q.n > #casts then s.pending = nil end
+		fire(s, q.idx, a, b.Unit, player.UserId .. ":" .. c, n)
 	elseif what == "Parry" then
 		parry(s, if a == -1 then -1 else 1, now)
 	elseif what == "Smoke" then
 		if a == true then
 			if s.stun > now or now - (s.smokeAt or 0) < Cfg.Parkour.Smoke.cooldown - 0.2 then return end
 			s.smokeAt, s.pending = now, nil
+			release(s)
 			s.char:SetAttribute("Smoke", true)
 		else
 			s.char:SetAttribute("Smoke", nil)
@@ -227,6 +329,7 @@ Combat.OnServerEvent:Connect(function(player, what, a, b, c)
 	elseif what == "Dodge" then
 		if s.stun > now or now - s.dodgeAt < Cfg.Parkour.Dodge.cooldown - 0.15 then return end
 		s.dodgeAt, s.dodgeUntil = now, now + Cfg.Parkour.Dodge.safe
+		release(s)
 		s.pending, s.busy, s.parryUntil = nil, 0, 0 -- l'esquive annule un sort pas encore parti
 	elseif what == "Roll" then -- deuxième appui juste après une esquive
 		local R = Cfg.Parkour.Roll
@@ -249,6 +352,10 @@ end)
 
 RunService.PreSimulation:Connect(function(dt)
 	local now = os.clock()
+	for _, s in states do
+		if s.hold then stepHold(s, now, dt) end
+		if s.bleed then stepWound(s, now, dt) end
+	end
 	for i = #shots, 1, -1 do
 		local p = shots[i]
 		if not p then continue end
@@ -274,6 +381,24 @@ RunService.PreSimulation:Connect(function(dt)
 			end
 		end
 		if used then continue end
+		-- 1 bis) lame large : elle touche tout corps assez près de son fil
+		local blade = Cfg.M1[p.idx].blade
+		if blade then
+			local tilt = math.rad(blade.tilt[p.n or 1] or 0)
+			local edge = CFrame.lookAlong(Vector3.zero, p.dir) * CFrame.Angles(0, 0, tilt)
+			for _, s in states do
+				if s == p.owner or now < s.dodgeUntil then continue end
+				local to = s.root.Position - a
+				local along = to:Dot(p.dir)
+				if along < -0.5 or along > (b - a).Magnitude + 0.5 then continue end
+				if math.abs(to:Dot(edge.RightVector)) < blade.width / 2 + 0.8 and math.abs(to:Dot(edge.UpVector)) < 2.2 then
+					used = true
+					hitBody(i, p, s, s.root.Position + Vector3.new(0, 0.4, 0) - p.dir * 0.6, -p.dir, now)
+					break
+				end
+			end
+			if used then continue end
+		end
 		-- 2) corps et décor
 		local r = workspace:Spherecast(a, p.radius, b - a, p.params)
 		if r then
@@ -282,7 +407,7 @@ RunService.PreSimulation:Connect(function(dt)
 				p.params:AddToFilter(s.char) -- esquivé : le sort passe à travers
 				p.pos = a
 			elseif s then hitBody(i, p, s, r.Position, r.Normal, now) else finish(i, p, r.Position, r.Normal, "Wall") end
-		elseif now - p.born > Cfg.Life then
+		elseif now - p.born > p.life then
 			finish(i, p, b, -p.dir, "Fade")
 		else
 			p.pos = b
@@ -296,7 +421,7 @@ task.spawn(function()
 		local dt = task.wait(0.2)
 		local now = os.clock()
 		for char, s in states do
-			if now - s.spent > MANA.delay then s.mana = math.min(MANA.max, s.mana + MANA.regen * dt) end
+			if now - s.spent > MANA.delay then s.mana = math.min(s.max, s.mana + s.regen * dt) end
 			char:SetAttribute("Mana", math.floor(s.mana))
 		end
 	end
@@ -304,6 +429,10 @@ end)
 
 local function onPlayer(plr)
 	plr.CharacterAdded:Connect(function(c) register(c, plr) end)
+	plr:GetAttributeChangedSignal("Family"):Connect(function()
+		local s = plr.Character and states[plr.Character]
+		if s then lineage(s) end
+	end)
 	if plr.Character then task.spawn(register, plr.Character, plr) end
 end
 Players.PlayerAdded:Connect(onPlayer)
@@ -326,6 +455,13 @@ local function dummy(model)
 	if mode == "Idle" then tr.Idle:Play(0.2) else tr.Combat:Play(0.2) end
 	local flip = false
 	s.react = function(kind)
+		tr.Agony:Stop(0.1)
+		if not kind then return end
+		if kind == "Agony" then
+			for _, n in { "Hit", "Hit2", "Parried" } do tr[n]:Stop(0) end
+			tr.Agony:Play(0.05)
+			return
+		end
 		flip = not flip
 		for i = 1, 4 do tr["M1_" .. i]:Stop(0.05) end
 		tr[if kind ~= "Hit" then "Parried" elseif flip then "Hit" else "Hit2"]:Play(0.05)

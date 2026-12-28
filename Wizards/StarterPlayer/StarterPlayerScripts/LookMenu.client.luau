@@ -111,8 +111,8 @@ local function build()
 		local p = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Transparency = 1, Size = Vector3.one, CFrame = ORIGIN * CFrame.new(pos) }, room)
 		new("PointLight", { Brightness = bright, Range = range, Color = colour, Shadows = shadows }, p)
 	end
-	lamp(Vector3.new(7, 7, -9), 0.8, 28, Color3.fromRGB(255, 226, 188), true)
-	lamp(Vector3.new(-9, 3, -8), 0.4, 24, Color3.fromRGB(176, 196, 220), false)
+	lamp(Vector3.new(7, 7, -9), 1.5, 32, Color3.fromRGB(255, 226, 188), true)
+	lamp(Vector3.new(-9, 3, -8), 0.75, 28, Color3.fromRGB(176, 196, 220), false)
 	doll = WZ.Mannequin:Clone()
 	doll:PivotTo(ORIGIN)
 	doll.Parent = room
@@ -317,7 +317,7 @@ bSave.Activated:Connect(function()
 	setOpen(false)
 end)
 Inputs:WaitForChild("MenuContext"):WaitForChild("Look").Pressed:Connect(function()
-	if UserInputService:GetFocusedTextBox() or player:GetAttribute("Reading") then return end
+	if UserInputService:GetFocusedTextBox() or player:GetAttribute("Reading") or player:GetAttribute("Choosing") then return end
 	if open then
 		if not first then setOpen(false) end
 	else

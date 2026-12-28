@@ -21,7 +21,7 @@ local C = {
 		M1_1 = id(123036448452004),
 		M1_2 = id(91182581089932),
 		M1_3 = id(81668263573823),
-		M1_4 = id(103502948999983),
+		M1_4 = id(86913135897670),
 		-- parade : Parry chasse le sort à droite, Parry2 à gauche
 		Parry = id(96928706804726),
 		Parry2 = id(134219608019473),
@@ -31,6 +31,11 @@ local C = {
 		Parried = id(108664507288105),
 		-- sorts
 		CastDisarm = id(137356429053970),
+		CastCrucio = id(110933913037421),
+		CrucioHold = id(97262115948758), -- tenir le sort
+		CastSectum = id(121334832900295),
+		Agony = id(98821736769511), -- celui qui subit Crucio
+		Door = id(130426478458518), -- pousser une porte
 		-- grimoire : le prendre à la ceinture et l'ouvrir, le lire, le refermer et le ranger
 		BookOpen = id(79296298149939),
 		BookRead = id(140274098208733),
@@ -90,8 +95,16 @@ local C = {
 	-- sorts à apprendre. Mêmes champs que M1, plus : mana, cooldown, anim, color, et leur effet propre
 	Spells = {
 		Disarm = { name = "Exarmo", text = "A red bolt that throws the wand out of your opponent's hand.", anim = "CastDisarm", cast = 0.3, len = 0.74, dmg = 4, speed = 92, radius = 0.85, size = 0.95, mana = 22, cooldown = 7, knock = 24, disarm = 3, color = Color3.fromRGB(226, 38, 44) }, -- disarm : secondes sans baguette
+		-- s'il touche, garder la touche enfoncée fait durer le sort et vide la mana.
+		-- hold : drain = mana par seconde, dmg toutes les « tick » secondes, time = durée maximum, range = distance maximum, short = durée si la touche est déjà relâchée
+		Crucio = { name = "Crucio", text = "If the curse lands, hold the key: your victim cannot move while the pain lasts. It burns through your mana.", anim = "CastCrucio", cast = 0.3, len = 0.62, dmg = 4, speed = 120, radius = 0.75, size = 0.7, mana = 16, cooldown = 12, color = Color3.fromRGB(200, 14, 34),
+			hold = { drain = 26, dmg = 2, tick = 0.3, time = 4, range = 55, short = 0.45 } },
+		-- deux lames croisées, larges et courtes. La plaie saigne à chaque pas de la victime ; si elle ne bouge plus, elle se referme.
+		-- casts = départ de chaque lame ; blade : largeur et angles ; bleed : dégâts par stud parcouru, par seconde sans bouger, maximum, durée, et temps immobile pour la refermer
+		Sectum = { name = "Sectumsempra", text = "Two crossing blades. The wound reopens with every step the victim takes. Standing still lets it close.", anim = "CastSectum", cast = 0.235, casts = { 0.235, 0.42 }, len = 0.84, dmg = 7, speed = 118, radius = 0.5, size = 0.8, mana = 30, cooldown = 10, life = 0.55, color = Color3.fromRGB(206, 222, 232),
+			blade = { width = 6, tilt = { 36, -36 } }, bleed = { step = 0.24, still = 0.6, max = 24, time = 7, close = 1.8 } },
 	},
-	Slots = { "Disarm" }, -- touche 1, 2, 3... (viendra du grimoire)
+	Slots = { "Disarm", "Crucio", "Sectum" }, -- touche 1, 2, 3... (viendra du grimoire)
 	Parkour = {
 		Accel = { up = 26, down = 34, ground = 20, air = 5, max = 38 }, -- prise de vitesse, ralentissement, puis perte d'élan au sol et en l'air
 		DoubleTap = 0.3, -- temps maximum entre les deux W pour sprinter

@@ -46,7 +46,7 @@ end
 local function setSpeed()
 	if not me then return end
 	local now, w = os.clock(), Cfg.Walk
-	me.base = if now < me.stun then w.stun elseif now < me.parrying then w.parry elseif now < me.busy then w.attack elseif me.sprint and not me.book then w.sprint else w.base
+	me.base = if me.agony then 0 elseif me.channel or now < me.stun then w.stun elseif now < me.parrying then w.parry elseif now < me.busy then w.attack elseif me.sprint and not me.book then w.sprint else w.base
 end
 
 -- attaque, sort, parade ou esquive : stance de combat pendant quelques secondes, puis retour au repos
@@ -55,7 +55,7 @@ local function enterCombat()
 end
 
 local attack, launch
-local function fireShot(idx)
+local function fireShot(idx, n)
 	local wand = me.char:FindFirstChild("Wand")
 	local tip = wand and wand:FindFirstChild("Tip")
 	local origin = tip and tip.WorldPosition or me.root.CFrame * Vector3.new(0.8, 0.7, -4)
@@ -65,7 +65,7 @@ local function fireShot(idx)
 	d = d.Unit
 	shotN += 1
 	Spell.impact(origin, d, "Muzzle")
-	Spell.shot(player.UserId .. ":" .. shotN, idx, origin, d, nil, me.char, true)
+	Spell.shot(player.UserId .. ":" .. shotN, idx, origin, d, nil, me.char, true, false, n)
 	Combat:FireServer("Fire", origin, d, shotN)
 end
 
@@ -96,8 +96,37 @@ local function cast(slot)
 	if not m or not me or not me.armed or me.book or me.move or now < me.ready or now < me.stun or now < me.daze or now < me.parrying or now < me.busy or me.hum.Health <= 0 then return end
 	if now < (me.cool[name] or 0) or (me.char:GetAttribute("Mana") or 0) < m.mana then return end
 	me.cool[name] = now + m.cooldown
+	me.held = if m.hold then slot else nil
 	Combat:FireServer("Cast", name)
 	launch(name, m.anim, now)
+end
+-- la touche est relâchée : Crucio s'arrête
+local function letGo(slot)
+	if me and me.held == slot then
+		me.held = nil
+		Combat:FireServer("Release")
+	end
+end
+-- le lien est posé : le bras reste tendu vers la victime jusqu'à la fin
+local function channel(victim)
+	me.channel, me.last, me.busy, me.queued = victim, me.last + 1e-4, math.huge, false
+	enterCombat()
+	me.tr.CrucioHold:Play(0.05)
+	Spell.feel("cast")
+	setSpeed()
+end
+local function unchannel()
+	if not me or not me.channel then return end
+	me.channel, me.held = nil, nil
+	if me.busy == math.huge then me.busy = os.clock() + 0.2 end
+	me.face = os.clock() + 0.5
+	me.tr.CrucioHold:Stop(0.1)
+	if me.cur then me.cur:Stop(0.05) end
+	Spell.feel(if me.agony then "pain" else nil)
+	enterCombat()
+	setSpeed()
+	local owner = me
+	task.delay(0.22, function() if me == owner then setSpeed() end end)
 end
 
 function launch(idx, clip, now)
@@ -111,9 +140,11 @@ function launch(idx, clip, now)
 	me.cur:Play(0.05) -- fondu court : le coup doit claquer
 	setSpeed()
 	local owner, token = me, now
-	task.delay(m.cast, function()
-		if me == owner and me.last == token and os.clock() >= me.stun then fireShot(idx) end
-	end)
+	for n, at in m.casts or { m.cast } do
+		task.delay(at, function()
+			if me == owner and me.last == token and os.clock() >= me.stun then fireShot(idx, n) end
+		end)
+	end
 	task.delay(m.len, function()
 		if me ~= owner or me.last ~= token then return end
 		setSpeed()
@@ -126,7 +157,8 @@ local function parry()
 	local now = os.clock()
 	if not me or not me.armed or me.book or me.move or now < me.ready or now < me.stun or now < me.parryReady or me.hum.Health <= 0 then return end
 	if now < me.busy then
-		if now < me.last + Cfg.M1[me.casting].cast + 0.05 then return end -- le sort part d'abord, puis la parade coupe la fin du geste
+		local m = Cfg.M1[me.casting]
+		if now < me.last + (if m.casts then m.casts[#m.casts] else m.cast) + 0.05 then return end -- le sort part d'abord, puis la parade coupe la fin du geste
 		me.last += 1e-4
 		me.busy = 0
 		if me.cur then me.cur:Stop(0.08) end
@@ -151,7 +183,14 @@ end
 
 ctx:WaitForChild("Attack").Pressed:Connect(function() attack() end)
 ctx:WaitForChild("Block").Pressed:Connect(function() parry() end)
-ctx:WaitForChild("Spell1").Pressed:Connect(function() cast(1) end)
+for i = 1, #Cfg.Slots do
+	local key = ctx:WaitForChild("Spell" .. i)
+	key.Pressed:Connect(function() cast(i) end)
+	key.Released:Connect(function() letGo(i) end)
+end
+UIS.WindowFocusReleased:Connect(function()
+	if me and me.held then letGo(me.held) end
+end)
 local function setSprint(on)
 	if me then
 		me.sprint = on
@@ -254,6 +293,25 @@ local function onChar(char)
 	char:GetAttributeChangedSignal("Disarmed"):Connect(function()
 		s.armed = not char:GetAttribute("Disarmed")
 	end)
+	-- victime de Crucio : plus aucun contrôle tant que ça dure
+	char:GetAttributeChangedSignal("Agony"):Connect(function()
+		local on = char:GetAttribute("Agony") == true
+		s.agony = on or nil
+		hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, not on)
+		if on then
+			s.stun, s.busy, s.queued = math.huge, 0, false
+			if s.react then s.react:Stop(0.05) end
+			s.tr.Agony:Play(0.05)
+			Spell.feel("pain")
+		else
+			s.stun, s.daze = os.clock() + 0.15, os.clock() + 0.45
+			s.tr.Agony:Stop(0.1)
+			Spell.feel(nil)
+			task.delay(0.17, function() if me == s then setSpeed() end end)
+		end
+		setSpeed()
+	end)
+	Spell.feel(nil)
 	char:GetAttributeChangedSignal("Stun"):Connect(function()
 		local kind = char:GetAttribute("StunKind")
 		local S = Cfg.Stun[kind] or Cfg.Stun.Hit
@@ -283,17 +341,23 @@ end
 player.CharacterAdded:Connect(onChar)
 if player.Character then task.spawn(onChar, player.Character) end
 
-FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f, g)
+FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f, g, h)
 	if what == "Shot" then
 		if not (me and e == me.char) then
-			Spell.shot(a, b, c, d, nil, e, false)
+			Spell.shot(a, b, c, d, nil, e, false, false, f)
 		end
 	elseif what == "End" then
-		Spell.stop(a, b, c, d)
+		Spell.stop(a, b, c, d, e, f, g)
+	elseif what == "Hold" then
+		Spell.hold(a, b)
+		if me and a == me.char then channel(b) end
+	elseif what == "HoldEnd" then
+		Spell.unhold(a)
+		if me and a == me.char then unchannel() end
 	elseif what == "Deflect" then
 		local mine = me and e == me.char
 		Spell.impact(b, c, "Parry")
-		Spell.shot(a, f, b, c, d, e, mine, true)
+		Spell.shot(a, f, b, c, d, e, mine, true, h)
 		-- chez celui dont le sort est paré, la baguette crache des étincelles
 		local tip = g and g:FindFirstChild("Wand") and g.Wand:FindFirstChild("Tip")
 		if tip then Spell.impact(tip.WorldPosition, tip.WorldCFrame.LookVector, "Backfire") end
@@ -384,7 +448,8 @@ RunService.PreSimulation:Connect(function(dt)
 	end
 	if active and me.hum.Health > 0 then
 		local pos = me.root.Position
-		local d = (aimPoint() - pos) * Vector3.new(1, 0, 1)
+		local prey = me.channel and me.channel:FindFirstChild("HumanoidRootPart")
+		local d = ((if prey then prey.Position else aimPoint()) - pos) * Vector3.new(1, 0, 1)
 		if d.Magnitude > 1 then
 			me.root.CFrame = me.root.CFrame:Lerp(CFrame.lookAlong(pos, d.Unit), 1 - math.exp((if parrying then -26 else -14) * dt))
 		end
@@ -393,6 +458,7 @@ end)
 
 RunService.RenderStepped:Connect(function(dt)
 	Spell.step(dt)
+	if me and me.agony then shake = math.max(shake, 0.5) end
 	if shake > 0.01 then
 		shake *= math.exp(-14 * dt)
 		local r = shake * 0.02

@@ -21,6 +21,9 @@ local function inside(from, dir, want)
 	return want
 end
 
+-- en fumée : la caméra monte et recule, pour voir la traînée d'en haut au lieu de voler dedans
+local LIFT, BACK, FAREST = 4.6, 8, 26
+local rise = 0
 local room -- distance permise en ce moment
 local hidden
 local function veil(char, on)
@@ -39,6 +42,13 @@ RunService:BindToRenderStep("CameraMurs", Enum.RenderPriority.Camera.Value + 1, 
 		return
 	end
 	local from = cam.Focus.Position
+	rise += ((if char:GetAttribute("SmokeLocal") then 1 else 0) - rise) * (1 - math.exp(-(if char:GetAttribute("SmokeLocal") then 5 else 3.2) * dt))
+	if rise > 0.004 then
+		local at = cam.CFrame
+		local far = (at.Position - from).Magnitude
+		local back = math.clamp(FAREST - far, 0, BACK)
+		cam.CFrame = at + (at.UpVector * LIFT - at.LookVector * back) * rise
+	end
 	local gap = cam.CFrame.Position - from
 	local want = gap.Magnitude
 	if want < 1 then
