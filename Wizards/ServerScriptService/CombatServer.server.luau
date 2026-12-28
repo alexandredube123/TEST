@@ -28,7 +28,7 @@ local function giveWand(char, name)
 	j.Parent = w
 	w.Parent = char
 	if not Players:GetPlayerFromCharacter(char) then return end
-	-- rangée : une copie reste glissée à la hanche droite
+	-- rangée : une copie reste dans l'étui, contre la cuisse droite. Elle suit la jambe, donc elle ne la traverse jamais
 	w.Transparency = 1
 	if char:FindFirstChild("WandHip") then char.WandHip:Destroy() end
 	local torso = char:WaitForChild("Torso")
@@ -41,7 +41,11 @@ local function giveWand(char, name)
 	end
 	local hip = src:Clone()
 	hip.Name = "WandHip"
-	pin(hip, Cfg.Hip, CFrame.new(hip:GetAttribute("Grip")))
+	local leg = char:WaitForChild("Right Leg")
+	pin(hip, Cfg.Hip, CFrame.new(hip:GetAttribute("Grip")), leg)
+	if char:FindFirstChild("Holster") then char.Holster:Destroy() end
+	local case = WZ.Holster:Clone()
+	pin(case, case:GetAttribute("Offset"), CFrame.identity, leg)
 	-- le grimoire, à la ceinture dans le dos, à gauche. Corps l'ouvre et le déplace
 	local book
 	for _, n in { "BookBack", "BookFront", "BookSpine", "BookStrap" } do

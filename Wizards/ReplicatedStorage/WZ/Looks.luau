@@ -66,6 +66,14 @@ L.Lists = {
 	Coat = {
 		{ name = "None" },
 		{ name = "Brown corduroy", model = "Corduroy" },
+		{ name = "Denim jacket", model = "Jean" },
+	},
+	-- lunettes : un dossier de WZ.Glasses (monture et verres)
+	Glasses = {
+		{ name = "None" },
+		{ name = "Round metal", model = "Round" },
+		{ name = "Tortoiseshell", model = "Square" },
+		{ name = "Taped", model = "Taped" },
 	},
 	Skin = {
 		rgb(244, 212, 184), rgb(232, 190, 156), rgb(216, 165, 131), rgb(190, 135, 100),
@@ -80,7 +88,7 @@ L.Lists = {
 		rgb(82, 118, 148), rgb(120, 136, 146), rgb(56, 58, 66), rgb(122, 78, 108),
 	},
 }
-L.Default = { Eyes = 1, Brows = 1, Nose = 1, Mouth = 1, Hair = 1, Outfit = 1, Coat = 1, Skin = 2, HairColor = 2, EyeColor = 1 }
+L.Default = { Eyes = 1, Brows = 1, Nose = 1, Mouth = 1, Hair = 1, Glasses = 1, Outfit = 1, Coat = 1, Skin = 2, HairColor = 2, EyeColor = 1 }
 
 -- rend toujours un look valide, peu importe ce qu'on reçoit
 function L.clean(t)
@@ -212,16 +220,15 @@ function L.apply(char, look)
 		if limb then
 			local p = wear(src, limb)
 			p.Name = "Coat" .. src.Name:gsub(" ", "")
-			local hinge = src:GetAttribute("Hinge")
-			if hinge then -- un pan du bas : il s'ouvre quand la jambe avance (dans Corps)
-				p:FindFirstChildOfClass("WeldConstraint"):Destroy()
-				local w = Instance.new("Weld")
-				w.Part0, w.Part1 = limb, p
-				w.C0 = CFrame.new(hinge) * CFrame.Angles(if hinge.Z < 0 then 0.09 else -0.04, 0, 0) * CFrame.new(-hinge) * src:GetAttribute("Offset")
-				w.Parent = p
-			end
 			p.Parent = char
 		end
+	end
+	local specs = L.Lists.Glasses[look.Glasses]
+	local pair = specs and specs.model and script.Parent.Glasses:FindFirstChild(specs.model)
+	for _, src in pair and pair:GetChildren() or {} do
+		local p = wear(src, head)
+		p.Name = "Glasses" .. src.Name
+		p.Parent = char
 	end
 	local hair = L.Lists.Hair[look.Hair]
 	local src = hair and script.Parent.Hair:FindFirstChild(hair.mesh or "")

@@ -28,6 +28,7 @@ local TABS = {
 	{ key = "Nose", near = true },
 	{ key = "Mouth", near = true },
 	{ key = "Hair", colour = "HairColor", near = true },
+	{ key = "Glasses", near = true },
 	{ key = "Skin", near = true, swatches = true },
 	{ key = "Outfit" },
 	{ key = "Coat" },
@@ -67,7 +68,7 @@ border(panel, IRON, true)
 text(panel, "Appearance", 40, CREAM, { Position = UDim2.fromOffset(36, 30), Size = UDim2.fromOffset(400, 44) })
 new("Frame", { Position = UDim2.fromOffset(36, 88), Size = UDim2.new(1, -72, 0, 2), BackgroundColor3 = IRON, BorderSizePixel = 0 }, panel)
 
-local list = new("Frame", { Name = "Tabs", Position = UDim2.fromOffset(36, 112), Size = UDim2.fromOffset(124, 420), BackgroundTransparency = 1 }, panel)
+local list = new("Frame", { Name = "Tabs", Position = UDim2.fromOffset(36, 112), Size = UDim2.fromOffset(124, 470), BackgroundTransparency = 1 }, panel)
 new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, list)
 local body = new("Frame", { Name = "Body", Position = UDim2.fromOffset(176, 112), Size = UDim2.new(1, -212, 1, -240), BackgroundTransparency = 1 }, panel)
 local grid = new("ScrollingFrame", { Name = "Grid", Size = UDim2.new(1, 0, 1, -110), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = IRON, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y }, body)

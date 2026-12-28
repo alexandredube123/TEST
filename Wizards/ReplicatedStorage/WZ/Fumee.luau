@@ -83,12 +83,14 @@ local WHEN = {
 	Torso = { 0.15, 0.27 }, CoatTorso = { 0.17, 0.27 }, CoatRightArm = { 0.14, 0.27 }, CoatLeftArm = { 0.17, 0.27 }, Head = { 0.36, 0.22 }, Hair = { 0.38, 0.24 },
 }
 local BACK_RATE = 1.5 -- il se reforme plus vite qu'il ne se défait
+local WAIT, RATE = 0.12, 1.25 -- il se ramasse d'abord ; le corps part ensuite, pendant qu'il tourne
 local CHAR, WARM = 0.075, 0.12 -- une couche noircit juste avant de partir ; au retour, elle arrive noire puis reprend sa couleur
 local TINT = { -- couleur de la fumée au moment où elle quitte le tissu : { haut, bas }
 	Jumper = { Color3.fromRGB(150, 112, 62), Color3.fromRGB(64, 48, 38) },
 	Hoodie = { Color3.fromRGB(112, 112, 114), Color3.fromRGB(74, 92, 108) },
 	Argyle = { Color3.fromRGB(62, 62, 84), Color3.fromRGB(140, 126, 98) },
 }
+local COAT = { Corduroy = Color3.fromRGB(104, 66, 40), Jean = Color3.fromRGB(78, 102, 128) }
 
 local skins = {} -- [personnage] = ses couches, gardées d'une fois à l'autre
 local function dress(char)
@@ -134,7 +136,7 @@ local function dress(char)
 			group(name, (name:gsub(" ", "")), limb, wear or limb, wear and wear:FindFirstChildOfClass("SurfaceAppearance"), color)
 			local key = "Coat" .. name:gsub(" ", "")
 			local coat, model = char:FindFirstChild(key), char:GetAttribute("Coat")
-			if coat and model then group(key, model .. name:gsub(" ", ""), limb, coat, coat:FindFirstChildOfClass("SurfaceAppearance"), Color3.fromRGB(104, 66, 40)) end
+			if coat and model then group(key, model .. name:gsub(" ", ""), limb, coat, coat:FindFirstChildOfClass("SurfaceAppearance"), COAT[model] or INK) end
 		end
 	end
 	local head, face, hair = char:FindFirstChild("Head"), char:FindFirstChild("Face"), char:FindFirstChild("Hair")
@@ -142,7 +144,12 @@ local function dress(char)
 		group("Head", "Head", head, face or head, nil, (face or head).Color:Lerp(INK, 0.25))
 		for _, d in face and face:GetChildren() or {} do
 			if d:IsA("Decal") then
-				for _, l in s.groups.Head.layers do d:Clone().Parent = l.part end
+				for _, l in s.groups.Head.layers do
+					local e = d:Clone()
+					e.Parent = l.part
+					l.face = l.face or {}
+					table.insert(l.face, e)
+				end
 			end
 		end
 		local style = hair and hair:GetAttribute("Style")
@@ -155,7 +162,7 @@ local function dress(char)
 			local top = x
 			while top.Parent and top.Parent ~= char do top = top.Parent end
 			local n = top.Name
-			table.insert(s.hide, { x, if n == "Wand" then "Right Arm" elseif n == "WandHip" or n:find("^Book") then "Torso" elseif n:find("^Eye") then "Head" else nil })
+			table.insert(s.hide, { x, if n == "Wand" then "Right Arm" elseif n == "WandHip" or n == "Holster" then "Right Leg" elseif n:find("^Book") then "Torso" elseif n:find("^Eye") or n:find("^Glasses") then "Head" else nil })
 		end
 	end
 	skins[char] = s
@@ -170,6 +177,12 @@ local function forget(char)
 	end
 end
 
+-- les images du visage ne suivent pas la transparence de leur pièce : on les cache avec elle, sinon il reste un deuxième visage dans l'air
+local function show(l, on)
+	l.on = on
+	l.part.Transparency = if on then 0 else 1
+	for _, d in l.face or {} do d.Transparency = if on then 0 else 1 end
+end
 local function hide(s, group, on)
 	for _, h in s.hide do
 		if h[2] == group then h[1].LocalTransparencyModifier = if on then 1 else 0 end
@@ -187,7 +200,7 @@ local function restore(c)
 	s.busy = false
 	-- les dernières bouffées finissent de monter avant qu'on range tout
 	for _, g in s.groups do
-		for _, l in g.layers do l.part.Transparency, l.on = 1, false end
+		for _, l in g.layers do show(l, false) end
 	end
 	task.delay(1, function()
 		if s.busy then return end
@@ -201,8 +214,8 @@ local function begin(c, back)
 	c.phase, c.phaseAt, c.back = true, os.clock(), back
 	for _, g in s.groups do
 		for _, l in g.layers do
-			l.on, l.ink = not back, if back then 1 else 0
-			l.part.Transparency = if back then 1 else 0
+			show(l, not back)
+			l.ink = if back then 1 else 0
 			l.part.Color = if back then INK else l.color
 			if l.sa then l.sa.Color = if back then INK else l.tint end
 			if l.tex then l.part.TextureID = if back then "" else l.tex end
@@ -216,7 +229,8 @@ end
 local parts, places = {}, {}
 local function evaporate(c)
 	local s = c.skin
-	local t, left = (os.clock() - c.phaseAt) * (if c.back then BACK_RATE else 1), false
+	local past = os.clock() - c.phaseAt
+	local t, left = if c.back then past * BACK_RATE else (past - WAIT) * RATE, false
 	table.clear(parts)
 	table.clear(places)
 	for name, g in s.groups do
@@ -233,10 +247,7 @@ local function evaporate(c)
 				on, ink = t < at, math.clamp(1 - (at - t) / CHAR, 0, 1)
 				if on then left = true end
 			end
-			if on ~= l.on then
-				l.on = on
-				l.part.Transparency = if on then 0 else 1
-			end
+			if on ~= l.on then show(l, on) end
 			if on then
 				if math.abs(ink - l.ink) > 0.02 then
 					l.ink = ink
@@ -262,7 +273,13 @@ local function evaporate(c)
 	end
 	workspace:BulkMoveTo(parts, places, Enum.BulkMoveMode.FireCFrameChanged)
 	if not left then
-		if c.back then restore(c) else c.phase = nil end
+		if c.back then
+			restore(c)
+		else
+			c.phase = nil
+			-- plus rien ne suit le corps : sans ça, la dernière bouffée continuerait de sortir là où il est parti
+			for _, g in s.groups do g.smoke.Enabled = false end
+		end
 	end
 end
 

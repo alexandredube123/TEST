@@ -51,6 +51,9 @@ local C = {
 		DodgeB = id(138647214241359),
 		DodgeF = id(140244839779765),
 		Roll = id(89984651867681),
+		RollB = id(77995445579935),
+		RollL = id(111991081023955),
+		RollR = id(96715340683977),
 	},
 
 	-- cast = moment où le sort part, len = durée avant le M1 suivant (secondes)
@@ -105,14 +108,13 @@ local C = {
 	},
 	Walk = { base = 10, sprint = 27, attack = 9, parry = 8, stun = 4 },
 
-	-- la baguette rangée à la hanche droite : place de la main et direction, dans le repère du torse
-	Hip = CFrame.fromMatrix(Vector3.new(1.02, -0.74, -0.68), Vector3.new(0.9986, 0.0511, 0.0164), Vector3.new(0.0537, -0.9511, -0.3043)), -- pointe un peu vers l'avant ; Corps la relève quand la cuisse avance
+	-- la baguette rangée dans son étui, contre la cuisse droite : place de la main et direction, dans le repère de la jambe droite
+	Hip = CFrame.fromMatrix(Vector3.new(0.655, 0.6, -0.125), Vector3.new(1, 0, 0), Vector3.new(0, -0.9877, 0.1564)),
 	-- le grimoire. Son repère : la charnière, x vers la tranche, z vers la couverture. Hip : dans le repère du torse ; Grip : dans la main gauche
 	Book = {
 		Hip = CFrame.new(-0.8, -0.62, 0.645) * CFrame.Angles(0, 0, math.rad(-9)),
 		Grip = CFrame.new(0.5511, -1.2244, -0.4249, 0.8989, -0.2128, 0.383, -0.4257, -0.2182, 0.8781, -0.1033, -0.9524, -0.2867),
-		coat = 0.21, -- repoussé d'autant quand on porte un manteau
-		wand = Vector3.new(0.12, 0, -0.2), -- et la baguette aussi
+		coat = { Corduroy = 0.21, Jean = 0.15 }, -- repoussé d'autant quand on porte ce manteau
 		angle = 172, thick = 0.23, -- ouverture en degrés, épaisseur du livre
 		open = 1, close = 0.87, -- secondes avant l'interface, puis pour le ranger
 	},

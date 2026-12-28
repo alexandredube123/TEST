@@ -646,6 +646,12 @@ local function stepDodge(s, dt)
 end
 
 ---------------------------------------------------------------- roulade (Q deux fois) : l'esquive se transforme, il plonge et roule bien plus loin
+-- quatre roulades différentes : il garde les yeux devant lui, et roule en avant, en arrière ou sur le côté
+local ROLL = { DodgeF = "Roll", DodgeB = "RollB", DodgeL = "RollL", DodgeR = "RollR" }
+local function rollLook(kind, dir) -- où regarde le corps pour que la roulade parte exactement dans la bonne direction
+	if kind == "Roll" then return dir elseif kind == "RollB" then return -dir elseif kind == "RollR" then return UP:Cross(dir) end
+	return dir:Cross(UP)
+end
 function M.roll(s)
 	local R, now = P.Roll, os.clock()
 	if not s or not alive(s) or s.rolled or now - (s.dodgePress or -9) > R.window or now < s.stun or (s.move and s.move ~= "Dodge") then return false end
@@ -653,7 +659,8 @@ function M.roll(s)
 	local dir = wish() or s.dir or s.root.CFrame.LookVector
 	enter(s, "Roll")
 	s.hum.AutoRotate = false
-	play(s, "Roll")
+	s.rollName = ROLL[dodgeName(dir, Decor.Flat(workspace.CurrentCamera.CFrame.LookVector) or s.root.CFrame.LookVector)]
+	play(s, s.rollName)
 	s.dir, s.moveAt = dir, now
 	s.dodgeReady = now + R.cooldown
 	s.enterCombat()
@@ -671,8 +678,7 @@ local function stepRoll(s, dt)
 	local x = math.clamp((t - R.time * 0.62) / (R.time * 0.38), 0, 1)
 	local last = if want then Cfg.Walk.sprint * 0.8 else 9
 	s.hum.WalkSpeed = R.speed + (last - R.speed) * x * x
-	-- le corps part toujours tête la première dans le sens de la roulade
-	s.root.CFrame = s.root.CFrame:Lerp(CFrame.lookAlong(s.root.Position, s.dir), 1 - math.exp(-30 * dt))
+	s.root.CFrame = s.root.CFrame:Lerp(CFrame.lookAlong(s.root.Position, rollLook(s.rollName, s.dir)), 1 - math.exp(-30 * dt))
 	s.root.AssemblyAngularVelocity = Vector3.zero
 	if t > R.time then
 		if want then stop(s) end
@@ -714,17 +720,17 @@ local function smoke()
 		if hum.Jump or UserInputService:IsKeyDown(Enum.KeyCode.Space) then target += UP * 0.8 end
 		local speed = if s.sprint then F.fast else F.speed
 		target = if target.Magnitude > 0.1 then target.Unit * speed else Vector3.new(0, 2.2 * math.sin(time * 2.2), 0) -- sans touche, il flotte sur place
-		if time < 0.5 then
-			target = velocity * FLAT * 0.9 + UP * 5 -- son corps se défait : il glisse sur son élan et quitte le sol
-		elseif time < 0.72 then
-			target = target * 0.7 + UP * 26 -- il n'est plus que fumée : il jaillit
+		if time < 0.24 then
+			target = velocity * 0.25 -- il se ramasse, bras croisés
+		elseif time < 0.56 then
+			target = target * 0.5 + UP * 36 -- puis il tourne sur lui-même et jaillit pendant que son corps se défait
 		end
-		if time > 0.5 and not leapt then
+		if time > 0.24 and not leapt then
 			leapt = true
 			Son.Puff(root.Position - UP * 2.8, Vector3.zero, 12)
 			Son.Play("Jump", root, 0.8)
 		end
-		velocity = velocity:Lerp(target, 1 - math.exp(-(if time < 0.5 then 4 elseif time < 0.72 then 12 else F.turn) * dt))
+		velocity = velocity:Lerp(target, 1 - math.exp(-(if time < 0.56 then 12 else F.turn) * dt))
 		push.VectorVelocity = velocity
 		local flat = Decor.Flat(velocity)
 		if flat and (velocity * FLAT).Magnitude > 4 then align.CFrame = CFrame.lookAlong(Vector3.zero, flat) end

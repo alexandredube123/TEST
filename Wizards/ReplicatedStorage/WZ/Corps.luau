@@ -14,13 +14,12 @@ local PI = math.pi
 local FADE = {
 	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, BookOpen = 0.12, BookRead = 0.12, BookClose = 0.1, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
 	Slide = 0.13, SlideJump = 0.11, Vault = 0.13, Mantle = 0.12, WallUp = 0.07, Climb = 0.15, WallRunLeft = 0.16, WallRunRight = 0.16,
-	SmokeIn = 0.08, SmokeOut = 0.05, DodgeL = 0.08, DodgeR = 0.08, DodgeB = 0.08, DodgeF = 0.08, Roll = 0.07,
+	SmokeIn = 0.08, SmokeOut = 0.05, DodgeL = 0.08, DodgeR = 0.08, DodgeB = 0.08, DodgeF = 0.08, Roll = 0.07, RollB = 0.07, RollL = 0.07, RollR = 0.07,
 }
-local PLANTED = { Slide = true, SlideJump = true, Vault = true, Mantle = true, WallUp = true, Climb = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, SmokeOut = true, DodgeL = true, DodgeR = true, DodgeB = true, DodgeF = true, Roll = true } -- les jambes viennent du clip
-local FREE_LEGS = { WallUp = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, Roll = true } -- acrobaties : elles suivent le torse exactement
+local PLANTED = { Slide = true, SlideJump = true, Vault = true, Mantle = true, WallUp = true, Climb = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, SmokeOut = true, DodgeL = true, DodgeR = true, DodgeB = true, DodgeF = true, Roll = true, RollB = true, RollL = true, RollR = true } -- les jambes viennent du clip
+local FREE_LEGS = { WallUp = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, Roll = true, RollB = true, RollL = true, RollR = true } -- acrobaties : elles suivent le torse exactement
 local ARM_LAG = { Vault = 0.08, SlideJump = 0.1, WallRunLeft = 0.1, WallRunRight = 0.1, Slide = 0.08 }
 local ONE_ARM = { Draw = true, Sheathe = true } -- en mouvement, seul le bras de la baguette fait le geste : le reste continue de courir
-local HEMS = { CoatHemR = { "Right Leg" }, CoatHemL = { "Left Leg" }, CoatHemB = { "Right Leg", "Left Leg" } } -- pans du manteau et jambes qui les poussent
 local STANCES = { Idle = true, IdleFree = true, Combat = true }
 local WALK = { Idle = "Walk", IdleFree = "WalkFree", Combat = "CombatWalk" }
 
@@ -380,7 +379,7 @@ local function step(rig, dt)
 			rig.back = true
 		end
 		if rig.back then diff = wrap(diff + PI) end
-		rig.feet += wrap(HIPS + diff * 0.65 - rig.feet) * (1 - math.exp(-12 * dt))
+		rig.feet += math.clamp(wrap(HIPS + diff * 0.65 - rig.feet) * (1 - math.exp(-12 * dt)), -6.5 * dt, 6.5 * dt) -- jamais plus vite qu'un vrai pas de côté
 	end
 	local legs = ground * (1 - rig.air)
 	local amplitude = 1.08 * math.clamp(pace, 0.1, 1.3) ^ 0.5
@@ -432,48 +431,6 @@ local function step(rig, dt)
 		if o.p.Magnitude < 0.002 and o.r.Magnitude < 0.002 and o.rv.Magnitude < 0.02 then rig.offsets[joint] = nil end
 	end
 
-	-- la baguette rangée repose sur la cuisse : quand la jambe avance, elle se relève au lieu d'entrer dedans
-	local hip = rig.char:FindFirstChild("WandHip")
-	local weld = hip and hip:FindFirstChildOfClass("Weld")
-	if weld and pose["Right Leg"] and motors["Right Leg"] then
-		local motor = motors["Right Leg"]
-		local leg = motor.C0 * pose["Right Leg"] * motor.C1:Inverse() -- dans le repère du torse
-		local from, need = Cfg.Hip.Position + (if rig.char:GetAttribute("Coat") then Cfg.Book.wand else Vector3.zero), 0.32 -- 0,32 radian : l'angle au repos
-		for _, y in { 1, 0.3, -0.4, -1 } do
-			local p = leg * Vector3.new(0.1, y, -0.5)
-			local below = from.Y - p.Y
-			if below > 0.15 then need = math.max(need, math.atan2(from.Z - p.Z + 0.12, below)) end
-		end
-		rig.wandUp = approach(rig.wandUp or 0.32, math.min(need, 1.35), if need > (rig.wandUp or 0.32) then 40 else 9, dt)
-		weld.C0 = CFrame.new(from) * CFrame.Angles(rig.wandUp - 0.32, 0, 0) * Cfg.Hip.Rotation
-	end
-
-	-- le bas du manteau : chaque pan s'écarte juste assez pour laisser passer la jambe
-	if rig.char:GetAttribute("Coat") then
-		rig.hems = rig.hems or {}
-		for name, sides in HEMS do
-			local hem = rig.char:FindFirstChild(name)
-			local w = hem and hem:FindFirstChildOfClass("Weld")
-			if not w then continue end
-			local out = if name == "CoatHemB" then 1 else -1
-			local need = if out == 1 then 0.03 else 0.05
-			for _, joint in sides do
-				local motor = motors[joint]
-				if not (motor and pose[joint]) then continue end
-				local leg = motor.C0 * pose[joint] * motor.C1:Inverse()
-				for y = 1, -0.4, -0.2 do
-					local p = leg * Vector3.new(0, y, 0.52 * out)
-					local over = p.Z * out - 0.6
-					if over > 0 and p.Y < -0.7 then need = math.max(need, math.atan2(over, math.max(-1 - p.Y, 0) + 0.24)) end
-				end
-			end
-			local now = rig.hems[name] or need
-			now = approach(now, math.min(need, 1.15), if need > now then 34 else 9, dt)
-			rig.hems[name] = now
-			w.C0 = CFrame.new(0, -1, 0.645 * out) * CFrame.Angles(-now * out, 0, 0) * CFrame.new(0, 1, -0.645 * out) * hem:GetAttribute("Offset")
-		end
-	end
-
 	-- le grimoire : à la ceinture, puis dans la main gauche. Il s'ouvre et se ferme avec le geste
 	local book = rig.char:FindFirstChild("BookBack")
 	local tie = book and book:FindFirstChildOfClass("Weld")
@@ -502,7 +459,8 @@ local function step(rig, dt)
 			end
 		end
 		local at = B.Hip
-		if rig.char:GetAttribute("Coat") then at = CFrame.new(0, 0, B.coat) * at end
+		local coat = rig.char:GetAttribute("Coat")
+		if coat then at = CFrame.new(0, 0, B.coat[coat] or 0.2) * at end
 		if held > 0 then
 			local motor = motors["Left Arm"]
 			at = at:Lerp(motor.C0 * pose["Left Arm"] * motor.C1:Inverse() * B.Grip, held)

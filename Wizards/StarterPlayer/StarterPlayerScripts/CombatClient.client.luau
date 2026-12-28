@@ -365,7 +365,19 @@ RunService.PreSimulation:Connect(function(dt)
 	-- le corps se tourne vers la visée pour attaquer et pour parer
 	local parrying = os.clock() < me.parrying
 	local active = not me.move and (attacking or parrying or (os.clock() < me.face and not me.sprint))
-	local free = not active and (not me.move or me.move == "SlideJump")
+	-- la visée finie, il se retourne vers sa course en douceur : sans ça, le corps et les jambes claquent d'un coup
+	if active then me.easing = os.clock() + 0.4 end
+	local easing = not active and not me.move and os.clock() < (me.easing or 0) and me.hum.MoveDirection.Magnitude > 0.05 and me.hum.Health > 0
+	if easing then
+		local look, want = me.root.CFrame.LookVector * Vector3.new(1, 0, 1), me.hum.MoveDirection.Unit
+		local angle = math.atan2(look:Cross(want).Y, look:Dot(want))
+		if math.abs(angle) < 0.06 then
+			me.easing, easing = 0, false
+		else
+			me.root.CFrame *= CFrame.Angles(0, math.clamp(angle * (1 - math.exp(-11 * dt)), -9 * dt, 9 * dt), 0)
+		end
+	end
+	local free = not active and not easing and (not me.move or me.move == "SlideJump")
 	if free ~= me.free then
 		me.free = free
 		me.hum.AutoRotate = free
