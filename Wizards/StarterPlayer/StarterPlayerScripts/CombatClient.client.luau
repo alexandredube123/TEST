@@ -1,0 +1,327 @@
+-- Client : touches, animations, visée et retour visuel. Le serveur décide du reste.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local RS = game:GetService("ReplicatedStorage")
+local WZ = RS:WaitForChild("WZ")
+local Cfg = require(WZ:WaitForChild("Config"))
+local Spell = require(WZ:WaitForChild("SpellFX"))
+local Combat, FX = WZ:WaitForChild("Combat"), WZ:WaitForChild("FX")
+local Parkour = require(WZ:WaitForChild("Parkour"))
+require(WZ:WaitForChild("Fumee")) -- nuages de fumée de tous les personnages
+local ctx = RS:WaitForChild("Inputs"):WaitForChild("CombatContext")
+local player = Players.LocalPlayer
+
+local anims = {}
+for k, v in Cfg.Anims do
+	local a = Instance.new("Animation")
+	a.AnimationId = v
+	anims[k] = a
+end
+task.spawn(function()
+	local l = {}
+	for _, a in anims do table.insert(l, a) end
+	game:GetService("ContentProvider"):PreloadAsync(l)
+end)
+
+local me -- état du personnage actuel
+local shotN = 0
+local shake = 0
+local aimParams = RaycastParams.new()
+aimParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local function aimPoint()
+	local cam = workspace.CurrentCamera
+	local p = UIS:GetMouseLocation()
+	local ray = cam:ViewportPointToRay(p.X, p.Y)
+	aimParams.FilterDescendantsInstances = { me.char, workspace:FindFirstChild("SpellFX") }
+	-- on part de la hauteur du personnage pour ne jamais viser derrière lui
+	local skip = math.max(0, (me.root.Position - ray.Origin):Dot(ray.Direction))
+	local o = ray.Origin + ray.Direction * skip
+	local r = workspace:Raycast(o, ray.Direction * 400, aimParams)
+	return r and r.Position or o + ray.Direction * 400
+end
+
+local function setSpeed()
+	if not me then return end
+	local now, w = os.clock(), Cfg.Walk
+	me.base = if now < me.stun then w.stun elseif now < me.parrying then w.parry elseif now < me.busy then w.attack elseif me.sprint then w.sprint else w.base
+end
+
+-- attaque, sort, parade ou esquive : stance de combat pendant quelques secondes, puis retour au repos
+local function enterCombat()
+	if me then me.combat = os.clock() + Cfg.CombatTime end
+end
+
+local attack
+local function fireShot(idx)
+	local wand = me.char:FindFirstChild("Wand")
+	local tip = wand and wand:FindFirstChild("Tip")
+	local origin = tip and tip.WorldPosition or me.root.CFrame * Vector3.new(0.8, 0.7, -4)
+	local d = aimPoint() - origin
+	local look = me.root.CFrame.LookVector
+	if d.Magnitude < 1 or d.Unit:Dot(look) < 0.15 then d = look end
+	d = d.Unit
+	shotN += 1
+	Spell.impact(origin, d, "Muzzle")
+	Spell.shot(player.UserId .. ":" .. shotN, idx, origin, d, nil, me.char, true)
+	Combat:FireServer("Fire", origin, d, shotN)
+end
+
+function attack()
+	local now = os.clock()
+	if not me or not me.armed or me.move or now < me.ready or now < me.stun or me.hum.Health <= 0 then return end
+	if now < me.parrying then
+		me.queued = me.parrying - now < 0.3
+		return
+	end
+	if now < me.busy then
+		me.queued = me.busy - now < 0.3 -- un clic un peu en avance enchaîne quand même
+		return
+	end
+	if (me.char:GetAttribute("Mana") or 0) < Cfg.Mana.m1 then return end
+	local idx = if now - me.last > Cfg.ComboReset then 1 else me.combo % 4 + 1
+	local m = Cfg.M1[idx]
+	me.combo, me.last, me.busy, me.queued = idx, now, now + m.len, false
+	me.face = now + m.len + 0.45 -- continue de viser un instant : le corps ne pivote pas entre deux sorts
+	Combat:FireServer("Attack")
+	enterCombat()
+	if me.cur then me.cur:Stop(0.08) end
+	me.cur = me.tr["M1_" .. idx]
+	me.cur:Play(0.05) -- fondu court : le coup doit claquer
+	setSpeed()
+	local owner, token = me, now
+	task.delay(m.cast, function()
+		if me == owner and me.last == token and os.clock() >= me.stun then fireShot(idx) end
+	end)
+	task.delay(m.len, function()
+		if me ~= owner or me.last ~= token then return end
+		setSpeed()
+		if me.queued then attack() end
+	end)
+end
+
+-- parade : un appui = un geste. Elle chasse le sort sur le côté, une fois à droite, une fois à gauche
+local function parry()
+	local now = os.clock()
+	if not me or not me.armed or me.move or now < me.ready or now < me.stun or now < me.parryReady or me.hum.Health <= 0 then return end
+	if now < me.busy then
+		if now < me.last + Cfg.M1[me.combo].cast + 0.05 then return end -- le sort part d'abord, puis la parade coupe la fin du geste
+		me.last += 1e-4
+		me.busy = 0
+		if me.cur then me.cur:Stop(0.08) end
+	end
+	local G = Cfg.Guard
+	me.parryReady, me.parrying, me.face, me.queued = now + G.cooldown, now + G.gesture, now + G.gesture + 0.2, false
+	me.side = -me.side
+	enterCombat()
+	if me.parry then me.parry:Stop(0) end
+	me.parry = me.tr[if me.side == 1 then "Parry" else "Parry2"]
+	me.parry:Play(0.04)
+	Combat:FireServer("Parry", me.side)
+	setSpeed()
+	local owner, until_ = me, me.parrying
+	task.delay(G.gesture, function()
+		if me ~= owner or me.parrying ~= until_ then return end
+		setSpeed()
+		if me.queued then attack() end
+	end)
+end
+
+ctx:WaitForChild("Attack").Pressed:Connect(function() attack() end)
+ctx:WaitForChild("Block").Pressed:Connect(function() parry() end)
+local function setSprint(on)
+	if me then
+		me.sprint = on
+		setSpeed()
+	end
+end
+-- W deux fois de suite pour sprinter, tant qu'on garde W enfoncé (manette : L3)
+local lastW = -math.huge
+UIS.InputBegan:Connect(function(input)
+	if input.KeyCode ~= Enum.KeyCode.W or UIS:GetFocusedTextBox() or not ctx.Enabled then return end
+	if os.clock() - lastW < Cfg.Parkour.DoubleTap then setSprint(true) end
+	lastW = os.clock()
+end)
+UIS.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.W then setSprint(false) end
+end)
+UIS.WindowFocusReleased:Connect(function() setSprint(false) end)
+ctx:WaitForChild("Sprint").Pressed:Connect(function() setSprint(not (me and me.sprint)) end)
+-- Shift sert à glisser : le verrouillage de souris de Roblox passe sur Alt gauche
+task.spawn(function()
+	local at = game:GetService("StarterPlayer")
+	for _, name in { "PlayerModule", "InputContexts", "CameraContext", "MouseLockSwitchAction", "KeyboardPrimaryBinding" } do
+		at = at and at:WaitForChild(name, 10)
+	end
+	if at and at:IsA("InputBinding") and at.KeyCode == Enum.KeyCode.LeftShift then at.KeyCode = Enum.KeyCode.LeftAlt end
+end)
+
+-- Z : sortir ou ranger la baguette
+local function equip(on)
+	local now = os.clock()
+	if not me or me.armed == on or me.move or now < me.ready or now < me.busy or now < me.stun or now < me.parrying or me.hum.Health <= 0 then return end
+	me.armed = on
+	me.ready = now + (if on then 0.5 else 0.7)
+	me.combat = 0
+	Combat:FireServer("Equip", on)
+	me.tr[if on then "Draw" else "Sheathe"]:Play(0.08)
+	local s = me -- chez soi, l'échange hanche / main est exactement calé sur le geste
+	task.delay(if on then Cfg.DrawAt else Cfg.SheatheAt, function()
+		local w, hip = s.char:FindFirstChild("Wand"), s.char:FindFirstChild("WandHip")
+		if w and hip and s.armed == on then w.Transparency, hip.Transparency = on and 0 or 1, on and 1 or 0 end
+	end)
+end
+ctx:WaitForChild("Wand").Pressed:Connect(function()
+	if me then equip(not me.armed) end
+end)
+
+Parkour.bind(ctx, function() return me end)
+
+local function onChar(char)
+	local hum = char:WaitForChild("Humanoid")
+	local root = char:WaitForChild("HumanoidRootPart")
+	local animator = hum:WaitForChild("Animator")
+	local s = { char = char, hum = hum, root = root, tr = {}, combo = 0, last = 0, busy = 0, stun = 0, face = 0, ready = 0, armed = false, base = Cfg.Walk.base, parrying = 0, parryReady = 0, side = -1, combat = 0, enterCombat = enterCombat }
+	for k, a in anims do
+		s.tr[k] = animator:LoadAnimation(a)
+	end
+	hum.WalkSpeed = Cfg.Walk.base
+	me = s
+	Parkour.spawn(s)
+	char:GetAttributeChangedSignal("Stun"):Connect(function()
+		local t = char:GetAttribute("StunTime") or 0
+		s.stun = os.clock() + t
+		s.parrying = 0
+		if s.parry then s.parry:Stop(0.1) end
+		if s.cur then s.cur:Stop(0.1) end
+		setSpeed()
+		task.delay(t + 0.02, function()
+			if me == s then setSpeed() end
+		end)
+	end)
+end
+player.CharacterAdded:Connect(onChar)
+if player.Character then task.spawn(onChar, player.Character) end
+
+FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f)
+	if what == "Shot" then
+		if not (me and e == me.char) then
+			Spell.shot(a, b, c, d, nil, e, false)
+		end
+	elseif what == "End" then
+		Spell.stop(a, b, c, d)
+	elseif what == "Deflect" then
+		local mine = me and e == me.char
+		Spell.impact(b, c, "Parry")
+		Spell.shot(a, f, b, c, d, e, mine, true)
+		if mine then
+			-- le choc fige le geste un instant, puis il repart
+			local p, now = me.parry, os.clock()
+			me.parryReady = math.min(me.parryReady, now + Cfg.Guard.reward)
+			if p and p.IsPlaying then
+				p.TimePosition = math.max(p.TimePosition, 0.1)
+				p:AdjustSpeed(0.06)
+				task.delay(0.075, function() p:AdjustSpeed(1) end)
+			end
+			shake = 0.9
+		end
+	elseif what == "Knock" and me then
+		me.root.AssemblyLinearVelocity = a
+		shake = 0.8
+	end
+end)
+
+RunService.PreSimulation:Connect(function(dt)
+	if not me or not me.root.Parent then return end
+	Parkour.step(me, dt)
+	local attacking = os.clock() < me.busy
+
+	-- idle et marche
+	local tr, hum = me.tr, me.hum
+	local ground = not me.move and hum.FloorMaterial ~= Enum.Material.Air and hum.Health > 0 and not hum.Sit
+	local vel = me.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+	local walking = ground and vel.Magnitude > 0.8 and hum.MoveDirection.Magnitude > 0.05
+	local fight = me.armed and os.clock() < me.combat
+	local pose = if not ground then nil elseif fight then "Combat" elseif me.armed then "Idle" else "IdleFree"
+	if pose ~= me.pose and not me.move then
+		local slow = me.pose == "Combat" and pose ~= nil -- on baisse la baguette tranquillement
+		if me.pose then tr[me.pose]:Stop(slow and 0.4 or 0.18) end
+		if pose then tr[pose]:Play(slow and 0.4 or 0.2) end
+		me.pose = pose
+	end
+	local fast = me.sprint and not attacking and os.clock() >= me.parrying and vel.Magnitude > 13
+	local gait = if not walking then nil
+		elseif fast then (me.armed and "Sprint" or "SprintFree")
+		elseif fight then "CombatWalk"
+		else (me.armed and "Walk" or "WalkFree")
+	if gait ~= me.gait then
+		local from, to = me.gait and tr[me.gait], gait and tr[gait]
+		me.gait = gait
+		if from then from:Stop(0.2) end
+		if to then
+			to:Play(0.16)
+			-- le même pied continue quand on change d'allure
+			if from then to.TimePosition = from.TimePosition / math.max(from.Length, 0.01) * to.Length end
+		end
+		me.rate = nil
+	end
+	if gait then
+		local v = vel.Magnitude
+		local rate = if fast then math.clamp(v / Cfg.Walk.sprint, 0.7, 1.15) else math.clamp(1.28 * (v / 10) ^ 0.65, 0.5, 1.7)
+		if not me.rate or math.abs(rate - me.rate) > 0.05 then
+			me.rate = rate
+			tr[gait]:AdjustSpeed(rate)
+		end
+	end
+
+	-- le corps se tourne vers la visée pour attaquer et pour parer
+	local parrying = os.clock() < me.parrying
+	local active = not me.move and (attacking or parrying or (os.clock() < me.face and not me.sprint))
+	local free = not active and (not me.move or me.move == "Slide" or me.move == "SlideJump")
+	if free ~= me.free then
+		me.free = free
+		me.hum.AutoRotate = free
+	end
+	if active and me.hum.Health > 0 then
+		local pos = me.root.Position
+		local d = (aimPoint() - pos) * Vector3.new(1, 0, 1)
+		if d.Magnitude > 1 then
+			me.root.CFrame = me.root.CFrame:Lerp(CFrame.lookAlong(pos, d.Unit), 1 - math.exp((if parrying then -26 else -14) * dt))
+		end
+	end
+end)
+
+RunService.RenderStepped:Connect(function(dt)
+	Spell.step(dt)
+	if shake > 0.01 then
+		shake *= math.exp(-14 * dt)
+		local r = shake * 0.02
+		workspace.CurrentCamera.CFrame *= CFrame.Angles((math.random() - 0.5) * r, (math.random() - 0.5) * r, 0)
+	end
+end)
+
+-- HUD provisoire (remplacé quand tes images d'UI seront prêtes)
+local gui = Instance.new("ScreenGui")
+gui.Name, gui.ResetOnSpawn, gui.IgnoreGuiInset = "CombatHUD", false, true
+gui.Parent = player:WaitForChild("PlayerGui")
+local function bar(y, h, col)
+	local bg = Instance.new("Frame")
+	bg.AnchorPoint, bg.Position, bg.Size = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, y), UDim2.fromOffset(320, h)
+	bg.BackgroundColor3, bg.BorderSizePixel = Color3.fromRGB(18, 26, 29), 0
+	local st = Instance.new("UIStroke")
+	st.Color, st.Thickness, st.Parent = Color3.fromRGB(128, 134, 134), 2, bg
+	local f = Instance.new("Frame")
+	f.Size, f.BackgroundColor3, f.BorderSizePixel, f.Parent = UDim2.fromScale(1, 1), col, 0, bg
+	bg.Parent = gui
+	return f, bg
+end
+local hp = bar(-46, 14, Color3.fromRGB(142, 52, 44))
+local mana = bar(-28, 10, Color3.fromRGB(84, 146, 150))
+while true do
+	task.wait(0.1)
+	if me and me.char.Parent then
+		hp.Size = UDim2.fromScale(math.clamp(me.hum.Health / me.hum.MaxHealth, 0, 1), 1)
+		mana.Size = UDim2.fromScale((me.char:GetAttribute("Mana") or 0) / Cfg.Mana.max, 1)
+	end
+end

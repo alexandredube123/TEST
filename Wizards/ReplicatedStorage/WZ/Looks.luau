@@ -1,0 +1,190 @@
+-- Tout ce qu'on peut choisir dans le menu d'apparence.
+-- Pour ajouter une pièce, il suffit d'ajouter une ligne dans la bonne liste.
+-- L'ordre compte : la sauvegarde garde le numéro, donc toujours ajouter à la fin.
+local HttpService = game:GetService("HttpService")
+
+local function id(n) return "rbxassetid://" .. n end
+local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
+
+local L = {}
+
+L.Lists = {
+	-- visage : { name = "Calm", img = id(...), tint = id(...) }  (tint = partie grise à recolorer, facultatif)
+	Eyes = {
+		{ name = "Calm", img = id(120933792622963), tint = id(128902726360728) },
+		{ name = "Round", img = id(118635284481418), tint = id(88920100718542) },
+		{ name = "Sleepy", img = id(93190626441373), tint = id(115784130054279) },
+		{ name = "Sharp", img = id(114789292978548), tint = id(102663012029409) },
+		{ name = "Gentle", img = id(118882903931405), tint = id(116588674264558) },
+		{ name = "Tired", img = id(129287546711479), tint = id(81898102569946) },
+		{ name = "Startled", img = id(132590979072369), tint = id(104399283977207) },
+		{ name = "Cat", img = id(73864317376012), tint = id(78905829174933) },
+		{ name = "Sleepless", img = id(137605118210161), tint = id(114457721575615) },
+		{ name = "Old", img = id(86799661821958), tint = id(74778035188176) },
+		{ name = "Scarred", img = id(113255066966313), tint = id(119658008589911) },
+		{ name = "Pale", img = id(84099312838804) },
+	},
+	Brows = {},
+	Nose = {},
+	Mouth = {},
+	-- cheveux : { name = "Mullet", mesh = "nom du modèle dans WZ.Hair" }
+	Hair = {
+		{ name = "Curtains", mesh = "Curtains" },
+		{ name = "Messy", mesh = "Messy" },
+		{ name = "Side part", mesh = "Sidepart" },
+		{ name = "Curly", mesh = "Curly" },
+		{ name = "Layered", mesh = "Layered" },
+	},
+	-- tenues : un dossier de WZ.Outfits. Dessins 2D posés à plat sur chaque face du membre, sans volume.
+	-- Roblox réduit les chemises classiques à 64 pixels par stud ; ici il y en a 256
+	Outfit = {
+		{ name = "Knit jumper", model = "Jumper" },
+		{ name = "Grey hoodie", model = "Hoodie" },
+		{ name = "Argyle", model = "Argyle" },
+	},
+	Skin = {
+		rgb(244, 212, 184), rgb(232, 190, 156), rgb(216, 165, 131), rgb(190, 135, 100),
+		rgb(160, 108, 78), rgb(128, 84, 60), rgb(96, 62, 46), rgb(68, 45, 36),
+	},
+	HairColor = {
+		rgb(34, 28, 28), rgb(62, 42, 32), rgb(98, 64, 42), rgb(142, 98, 58), rgb(196, 156, 98), rgb(224, 200, 152),
+		rgb(150, 66, 36), rgb(108, 40, 34), rgb(142, 138, 134), rgb(218, 214, 206),
+	},
+	EyeColor = {
+		rgb(84, 56, 38), rgb(132, 92, 48), rgb(104, 116, 62), rgb(72, 108, 84),
+		rgb(82, 118, 148), rgb(120, 136, 146), rgb(56, 58, 66), rgb(122, 78, 108),
+	},
+}
+L.Default = { Eyes = 1, Brows = 1, Nose = 1, Mouth = 1, Hair = 1, Outfit = 1, Skin = 2, HairColor = 2, EyeColor = 1 }
+
+-- rend toujours un look valide, peu importe ce qu'on reçoit
+function L.clean(t)
+	local out = {}
+	for k, def in L.Default do
+		local v = type(t) == "table" and t[k] or nil
+		if type(v) ~= "number" or v ~= v or v % 1 ~= 0 or v < 1 or v > math.max(#L.Lists[k], 1) then v = def end
+		out[k] = v
+	end
+	return out
+end
+function L.random()
+	local out = {}
+	for k, list in L.Lists do out[k] = math.random(math.max(#list, 1)) end
+	return out
+end
+function L.read(player)
+	local ok, t = pcall(function() return HttpService:JSONDecode(player:GetAttribute("Look")) end)
+	return L.clean(ok and t or nil)
+end
+
+local FACE = { { "Nose", 1 }, { "Mouth", 2 }, { "Eyes", 3, "EyeColor" }, { "Brows", 4, "HairColor" } }
+local LIMBS = { "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }
+
+local function one(char, class)
+	local x = char:FindFirstChildOfClass(class)
+	if not x then
+		x = Instance.new(class)
+		x.Parent = char
+	end
+	return x
+end
+
+function L.apply(char, look)
+	look = L.clean(look)
+	local head = char:FindFirstChild("Head")
+	if not head then return end
+
+	-- peau
+	local skin = L.Lists.Skin[look.Skin]
+	local bc = one(char, "BodyColors")
+	bc.HeadColor3, bc.TorsoColor3 = skin, skin
+	bc.LeftArmColor3, bc.RightArmColor3 = skin, skin
+	bc.LeftLegColor3, bc.RightLegColor3 = skin, skin
+	for _, n in LIMBS do
+		if char:FindFirstChild(n) then char[n].Color = skin end
+	end
+
+	-- les vêtements Roblox du joueur (chemise, pantalon, t-shirt) laissent la place à la tenue
+	for _, x in char:GetChildren() do
+		if x:IsA("Clothing") or x:IsA("ShirtGraphic") then x:Destroy() end
+	end
+	for _, x in char.Torso:GetChildren() do
+		if x:IsA("Decal") then x:Destroy() end
+	end
+
+	-- visage : une image par morceau, posée sur la tête
+	-- sur la tête d'origine, Roblox réduit les images. On la remplace donc par une tête de même forme,
+	-- couleur peau, et le visage est dessiné directement dessus : rien ne flotte, même de profil
+	for _, x in char:GetChildren() do
+		if x:GetAttribute("LookPart") then x:Destroy() end
+	end
+	local function wear(src, limb)
+		local p = src:Clone()
+		p.Anchored = false
+		p:SetAttribute("LookPart", true)
+		p.CFrame = limb.CFrame * (src:GetAttribute("Offset") or CFrame.identity)
+		local w = Instance.new("WeldConstraint")
+		w.Part0, w.Part1 = limb, p
+		w.Parent = p
+		return p
+	end
+	local plate = wear(script.Parent.FacePlate, head)
+	local any = false
+	for _, f in FACE do
+		local item = L.Lists[f[1]][look[f[1]]]
+		if item then
+			any = true
+			for i, img in { item.img or false, item.tint or false } do
+				if img then
+					local d = Instance.new("Decal")
+					d.Name = f[1]
+					d.Face = Enum.NormalId.Front
+					d.Texture = img
+					d.ZIndex = f[2] * 2 + i
+					if i == 2 and f[3] then d.Color3 = L.Lists[f[3]][look[f[3]]] end
+					d.Parent = plate
+				end
+			end
+		end
+	end
+	-- le visage Roblox reste tant qu'il n'y a pas de pièces
+	local old = head:FindFirstChild("face")
+	if old then old.Transparency = if any then 1 else 0 end
+	plate.Color = skin
+	plate.Name = "Face"
+	head.Transparency = 1
+	plate.Parent = char
+
+	-- tenue, puis cheveux
+	local outfit = L.Lists.Outfit[look.Outfit]
+	local wardrobe = outfit and script.Parent.Outfits:FindFirstChild(outfit.model)
+	for _, src in wardrobe and wardrobe:GetChildren() or {} do
+		local limb = char:FindFirstChild(src.Name)
+		if limb then
+			local p = wear(src, limb)
+			p.Name = "Wear" .. src.Name:gsub(" ", "")
+			p.Color = skin -- visible au col et aux mains, là où le dessin est transparent
+			limb.Transparency = 1
+			p.Parent = char
+		end
+	end
+	local hair = L.Lists.Hair[look.Hair]
+	local src = hair and script.Parent.Hair:FindFirstChild(hair.mesh or "")
+	if src then
+		local h = src:Clone()
+		h.Name = "Hair"
+		h.Anchored, h.CanCollide, h.CanQuery, h.CanTouch, h.Massless = false, false, false, false, true
+		-- la texture des mèches est grise : la couleur choisie la teinte, un peu éclaircie pour rester fidèle à la pastille
+		local c = L.Lists.HairColor[look.HairColor]
+		local k = math.min(1.25, 0.84 / math.max(c.R, c.G, c.B)) -- les blonds et les blancs gardent leurs détails en plein soleil
+		h.SurfaceAppearance.Color = Color3.new(c.R * k, c.G * k, c.B * k)
+		h:SetAttribute("LookPart", true)
+		h.CFrame = head.CFrame * (src:GetAttribute("Offset") or CFrame.identity)
+		local w = Instance.new("WeldConstraint")
+		w.Part0, w.Part1 = head, h
+		w.Parent = h
+		h.Parent = char
+	end
+end
+
+return L

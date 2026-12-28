@@ -1,0 +1,91 @@
+-- Tous les réglages du combat sont ici.
+local function id(n) return "rbxassetid://" .. n end
+
+return {
+	Anims = {
+		-- sans baguette
+		IdleFree = id(99747528894694),
+		WalkFree = id(131855505243879),
+		SprintFree = id(123595290355797),
+		-- baguette à la main
+		Idle = id(85520178230105),
+		Walk = id(128888850414399),
+		Sprint = id(97258838836282),
+		-- sortir / ranger
+		Draw = id(125774543632909),
+		Sheathe = id(82369872500610),
+		-- stance de combat (les jambes de CombatWalk sont calculées dans Corps)
+		Combat = id(78823852617954),
+		CombatWalk = id(70966095203556),
+		-- sorts de base
+		M1_1 = id(123036448452004),
+		M1_2 = id(91182581089932),
+		M1_3 = id(81668263573823),
+		M1_4 = id(103502948999983),
+		-- parade : Parry chasse le sort à droite, Parry2 à gauche
+		Parry = id(96928706804726),
+		Parry2 = id(134219608019473),
+		-- parkour de Kagura et esquive (le saut, la chute et la réception sont faits par Corps)
+		Slide = id(134819039854943),
+		SlideJump = id(112937492336690),
+		Vault = id(82778270786874),
+		Mantle = id(101199197630125),
+		Climb = id(138858207544281),
+		WallRunLeft = id(108840465783526),
+		WallRunRight = id(136647421365652),
+		WallUp = id(92282685135629),
+		SmokeIn = id(115198967408556),
+		SmokeOut = id(128897524227471),
+		DodgeL = id(84311047103247),
+		DodgeR = id(123340534536766),
+		DodgeB = id(138647214241359),
+		DodgeF = id(140244839779765),
+	},
+
+	-- cast = moment où le sort part, len = durée avant le M1 suivant (secondes)
+	M1 = {
+		{ cast = 0.17, len = 0.42, dmg = 6, speed = 100, radius = 0.6, size = 0.5 },
+		{ cast = 0.16, len = 0.42, dmg = 6, speed = 100, radius = 0.6, size = 0.5 },
+		{ cast = 0.17, len = 0.44, dmg = 7, speed = 105, radius = 0.6, size = 0.55 },
+		{ cast = 0.27, len = 0.85, dmg = 13, speed = 105, radius = 0.9, size = 0.8, knock = 45 },
+	},
+	ComboReset = 1.35,
+	CombatTime = 5, -- secondes en stance de combat après une attaque, un sort, une parade ou une esquive
+	Life = 2.2,
+
+	Mana = { max = 100, m1 = 5, regen = 14, delay = 0.8, parryGain = 15 },
+
+	Guard = {
+		radius = 3, -- taille de la zone de parade devant le joueur
+		forward = 1.9,
+		window = 0.3, -- secondes pendant lesquelles la parade marche
+		cooldown = 0.8, -- délai avant une autre parade ; une parade réussie le remet à presque rien
+		reward = 0.16,
+		gesture = 0.36, -- durée du geste avant de pouvoir relancer un sort
+		speed = 1.05, -- vitesse du sort dévié
+		life = 0.9, -- il disparaît après ce temps
+		maxSpeed = 200,
+	},
+	HitStun = 0.22,
+	Parkour = {
+		Accel = { up = 26, down = 34, ground = 20, air = 5, max = 38 }, -- prise de vitesse, ralentissement, puis perte d'élan au sol et en l'air
+		DoubleTap = 0.3, -- temps maximum entre les deux W pour sprinter
+		Slide = { push = 5, max = 34, min = 13, friction = 17, slope = 60, time = 1.15, cooldown = 0.6 }, -- Shift (ou C) en courant : on garde sa vitesse, le sol freine, une pente relance
+		SlideJump = { push = 6, max = 38, up = 45 }, -- saut pendant une glissade : la vitesse de la glissade + push
+		WallRun = { speed = 22, max = 32, time = 1.45, tilt = 5 }, -- il garde sa vitesse d'arrivée, qui descend vers speed
+		WallJump = { away = 20, keep = 0.8, max = 32, up = 44, above = 47 }, -- keep : part de l'élan gardée ; above : saut vers le haut, face au mur
+		Climb = { speed = 8, time = 3 }, -- après ce temps il lâche le mur
+		Mantle = 0.52, -- se hisser sur un rebord
+		Vault = { min = 0.34, max = 0.44 }, -- secondes pour passer. -- passer un obstacle (tout seul en sprintant, sinon avec Espace)
+		Dodge = { speed = 31, time = 0.42, steer = 430, cooldown = 1, safe = 0.3 }, -- steer = degrés par seconde : on peut courber l'esquive ; safe = secondes où les sorts passent à travers
+		Smoke = { speed = 62, fast = 88, turn = 3.4, cooldown = 0.8, keep = 0.75, land = 46 }, -- E : s'envoler en fumée. turn : plus c'est haut, plus il tourne serré
+	},
+	Walk = { base = 10, sprint = 27, attack = 9, parry = 8, stun = 4 },
+
+	-- la baguette rangée à la hanche droite : place de la main et direction, dans le repère du torse
+	Hip = CFrame.fromMatrix(Vector3.new(1.09, -0.74, -0.60), Vector3.xAxis, Vector3.new(0, -0.970, 0.242)),
+	DrawAt = 0.18, -- moment où la main l'attrape
+	SheatheAt = 0.44, -- moment où elle est rangée
+	DefaultWand = "StandardIssue",
+	WandC0 = CFrame.new(0, -0.9, -0.13) * CFrame.Angles(-math.pi / 2, 0, 0),
+}

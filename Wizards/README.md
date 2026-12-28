@@ -1,0 +1,20 @@
+# Wizards : code du jeu Roblox
+
+RPG de sorciers, Angleterre 1981. Personnages R6.
+
+| Fichier | Rôle |
+|---|---|
+| ReplicatedStorage/WZ/Config | tous les réglages : animations, sorts, parade, parkour, vitesses, fumée |
+| ReplicatedStorage/WZ/Corps | calcule la pose du corps chaque image : marche, course, sauts, transitions |
+| ReplicatedStorage/WZ/Parkour | glissade, saut de glissade, vault, escalade, course au mur, esquive, vol en fumée |
+| ReplicatedStorage/WZ/Fumee | effet de fumée (client) |
+| ReplicatedStorage/WZ/Looks | apparence : yeux, cheveux, tenues, couleurs, et comment les poser sur le personnage |
+| ReplicatedStorage/WZ/SpellFX | effets des sorts |
+| ReplicatedStorage/WZ/Decor | rayons vers les murs, rebords et obstacles |
+| ReplicatedStorage/WZ/Son | sons et poussière |
+| ServerScriptService/CombatServer | serveur : tirs, parade, mana, dégâts, baguette |
+| ServerScriptService/LookServer | serveur : sauvegarde de l'apparence |
+| StarterPlayer/StarterPlayerScripts/CombatClient | touches et combat côté joueur |
+| StarterPlayer/StarterPlayerScripts/LookMenu | menu d'apparence (touche M) |
+
+Le module Clips (animations compactées en texte) n'est pas copié ici : il est trop gros et illisible.
