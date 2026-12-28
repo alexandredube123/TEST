@@ -114,8 +114,10 @@ local ACTION = {
 		return { family = d.pending[i], rolls = d.rolls }
 	end,
 	Create = function(player, d, i, first)
-		if d.slots[i] or not d.pending[i] or not table.find(Families.Names, first) then return end
-		d.slots[i] = { first = first, family = d.pending[i], look = d.look or Looks.clean(nil), made = os.time() }
+		if d.slots[i] or not d.pending[i] or type(first) ~= "string" or not Families.sex(first) then return end
+		local look = d.look or Looks.clean(nil)
+		look.Body = if Families.sex(first) == "Female" then 2 else 1 -- point de départ ; il peut encore changer dans le menu
+		d.slots[i] = { first = first, family = d.pending[i], look = look, made = os.time() }
 		d.pending[i] = nil
 		touch(player)
 		enter(player, d, i, true)

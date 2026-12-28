@@ -111,7 +111,7 @@ local C = {
 		Slide = { push = 5, max = 34, min = 13, friction = 17, slope = 60, time = 1.15, cooldown = 0.6, turn = 42 }, -- Shift (ou C) en courant : on garde sa vitesse, le sol freine, une pente relance
 		SlideJump = { push = 6, max = 38, up = 37 }, -- saut pendant une glissade : la vitesse de la glissade + push
 		WallRun = { speed = 22, max = 32, time = 1.45, tilt = 5 }, -- il garde sa vitesse d'arrivée, qui descend vers speed
-		WallJump = { away = 20, keep = 0.8, max = 32, up = 40, above = 56, aim = 30 }, -- keep : part de l'élan gardée ; above : propulsion vers le haut, face au mur ; aim : vitesse du saut dans la direction visée
+		WallJump = { away = 20, keep = 0.8, max = 32, up = 40, above = 56, aim = 30, sky = 26 }, -- keep : part de l'élan gardée ; above : propulsion vers le haut, face au mur ; aim : vitesse du saut dans la direction visée ; sky : hauteur gagnée en regardant vers le ciel
 		Climb = { speed = 8, down = 7, side = 6, time = 6, rest = 0.35, leap = 1.1, grace = 0.28 }, -- Espace maintenu. time : force en secondes, elle revient au sol ; rest : part de force utilisée sans bouger ; leap : force d'une propulsion ; grace : temps pour relâcher et réappuyer sur Espace
 		Mantle = 0.52, -- se hisser sur un rebord
 		Vault = { min = 0.34, max = 0.44 }, -- secondes pour passer. -- passer un obstacle (tout seul en sprintant, sinon avec Espace)
@@ -127,6 +127,7 @@ local C = {
 	Book = {
 		Hip = CFrame.new(-0.8, -0.62, 0.645) * CFrame.Angles(0, 0, math.rad(-9)),
 		Grip = CFrame.new(0.5511, -1.2244, -0.4249, 0.8989, -0.2128, 0.383, -0.4257, -0.2182, 0.8781, -0.1033, -0.9524, -0.2867),
+		female = -0.1, -- la taille est plus fine : il se rapproche du dos
 		coat = { Corduroy = 0.21, Jean = 0.15 }, -- repoussé d'autant quand on porte ce manteau
 		angle = 172, thick = 0.23, -- ouverture en degrés, épaisseur du livre
 		open = 1, close = 0.87, -- secondes avant l'interface, puis pour le ranger

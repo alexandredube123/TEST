@@ -470,7 +470,8 @@ local function step(rig, dt)
 		end
 		local at = B.Hip
 		local coat = rig.char:GetAttribute("Coat")
-		if coat then at = CFrame.new(0, 0, B.coat[coat] or 0.2) * at end
+		local depth = (if coat then B.coat[coat] or 0.2 else 0) + (if rig.char:GetAttribute("Female") then B.female else 0)
+		if depth ~= 0 then at = CFrame.new(0, 0, depth) * at end
 		if held > 0 then
 			local motor = motors["Left Arm"]
 			at = at:Lerp(motor.C0 * pose["Left Arm"] * motor.C1:Inverse() * B.Grip, held)

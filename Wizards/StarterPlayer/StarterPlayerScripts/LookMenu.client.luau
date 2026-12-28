@@ -23,6 +23,7 @@ local DIM = Color3.fromRGB(140, 134, 122)
 local FONT = Font.fromEnum(Enum.Font.SpecialElite)
 
 local TABS = {
+	{ key = "Body" },
 	{ key = "Eyes", colour = "EyeColor", near = true },
 	{ key = "Brows", colour = "HairColor", near = true },
 	{ key = "Nose", near = true },
@@ -68,7 +69,7 @@ border(panel, IRON, true)
 text(panel, "Appearance", 40, CREAM, { Position = UDim2.fromOffset(36, 30), Size = UDim2.fromOffset(400, 44) })
 new("Frame", { Position = UDim2.fromOffset(36, 88), Size = UDim2.new(1, -72, 0, 2), BackgroundColor3 = IRON, BorderSizePixel = 0 }, panel)
 
-local list = new("Frame", { Name = "Tabs", Position = UDim2.fromOffset(36, 112), Size = UDim2.fromOffset(124, 470), BackgroundTransparency = 1 }, panel)
+local list = new("Frame", { Name = "Tabs", Position = UDim2.fromOffset(36, 112), Size = UDim2.fromOffset(124, 520), BackgroundTransparency = 1 }, panel)
 new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, list)
 local body = new("Frame", { Name = "Body", Position = UDim2.fromOffset(176, 112), Size = UDim2.new(1, -212, 1, -240), BackgroundTransparency = 1 }, panel)
 local grid = new("ScrollingFrame", { Name = "Grid", Size = UDim2.new(1, 0, 1, -110), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = IRON, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y }, body)
@@ -111,7 +112,7 @@ local function build()
 		local p = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Transparency = 1, Size = Vector3.one, CFrame = ORIGIN * CFrame.new(pos) }, room)
 		new("PointLight", { Brightness = bright, Range = range, Color = colour, Shadows = shadows }, p)
 	end
-	lamp(Vector3.new(7, 7, -9), 1.5, 32, Color3.fromRGB(255, 226, 188), true)
+	lamp(Vector3.new(7, 7, -9), 1.3, 32, Color3.fromRGB(255, 226, 188), true)
 	lamp(Vector3.new(-9, 3, -8), 0.75, 28, Color3.fromRGB(176, 196, 220), false)
 	doll = WZ.Mannequin:Clone()
 	doll:PivotTo(ORIGIN)
@@ -174,7 +175,7 @@ local function show(t)
 	grid.CanvasPosition = Vector2.zero
 	local items = Looks.Lists[t.key]
 	empty.Visible = #items == 0
-	local cols = if t.key == "Outfit" or t.key == "Coat" then 2 else 3
+	local cols = if t.key == "Outfit" or t.key == "Coat" or t.key == "Body" then 2 else 3
 	layout.CellSize = if t.swatches then UDim2.fromOffset(72, 72) elseif cols == 2 then UDim2.fromOffset(162, 230) else UDim2.fromOffset(105, 105)
 	for i, item in items do
 		if t.swatches then
@@ -277,7 +278,7 @@ local function setOpen(on)
 		bCancel.Visible = not first
 		zoom, spin, yaw, focus = 0, 0.25, 0.25, 1
 		panel.Visible = true
-		show(TABS[#TABS - 1])
+		show(TABS[if first then 1 else #TABS - 1])
 		focus = 0
 		RunService:BindToRenderStep("LookMenu", Enum.RenderPriority.Last.Value, frame)
 		if UserInputService.GamepadEnabled and not UserInputService.MouseEnabled then GuiService.SelectedObject = tabRows[1].b end
@@ -306,7 +307,9 @@ local function setOpen(on)
 end
 bRandom.Activated:Connect(function()
 	if not open then return end
+	local body = look.Body -- le hasard ne change pas homme ou femme
 	look = Looks.random()
+	look.Body = body
 	show(tab)
 end)
 bCancel.Activated:Connect(function() setOpen(false) end)

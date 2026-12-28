@@ -133,10 +133,11 @@ local function dress(char)
 			local wear = char:FindFirstChild("Wear" .. name:gsub(" ", ""))
 			local low = name:find("Leg") ~= nil
 			local color = if tint and wear then tint[if low then 2 else 1] else limb.Color
-			group(name, (name:gsub(" ", "")), limb, wear or limb, wear and wear:FindFirstChildOfClass("SurfaceAppearance"), color)
+			local cut = if name == "Torso" and char:GetAttribute("Female") then "TorsoF" else name:gsub(" ", "")
+			group(name, cut, limb, wear or limb, wear and wear:FindFirstChildOfClass("SurfaceAppearance"), color)
 			local key = "Coat" .. name:gsub(" ", "")
 			local coat, model = char:FindFirstChild(key), char:GetAttribute("Coat")
-			if coat and model then group(key, model .. name:gsub(" ", ""), limb, coat, coat:FindFirstChildOfClass("SurfaceAppearance"), COAT[model] or INK) end
+			if coat and model then group(key, model .. cut, limb, coat, coat:FindFirstChildOfClass("SurfaceAppearance"), COAT[model] or INK) end
 		end
 	end
 	local head, face, hair = char:FindFirstChild("Head"), char:FindFirstChild("Face"), char:FindFirstChild("Hair")

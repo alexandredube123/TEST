@@ -216,34 +216,51 @@ function showNew(slot, r, list)
 	new("UIListLayout", { HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, lines)
 	-- prénom
 	local right = new("Frame", { Name = "Name", Position = UDim2.fromOffset(500, 36), Size = UDim2.fromOffset(590, 520), BackgroundTransparency = 1 }, panel)
-	text(right, "First name", 24, DIM)
-	local grid = new("Frame", { Position = UDim2.fromOffset(0, 60), Size = UDim2.new(1, 0, 0, 340), BackgroundTransparency = 1 }, right)
-	new("UIGridLayout", { CellPadding = UDim2.fromOffset(10, 10), CellSize = UDim2.fromOffset(140, 46), SortOrder = Enum.SortOrder.LayoutOrder }, grid)
-	local full = text(right, "", 38, CREAM, { Position = UDim2.fromOffset(0, 430) })
+	local grid = new("ScrollingFrame", { Name = "Names", Position = UDim2.fromOffset(0, 60), Size = UDim2.new(1, 0, 0, 352), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 4, ScrollBarImageColor3 = IRON, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y }, right)
+	new("UIPadding", { PaddingTop = UDim.new(0, 3), PaddingLeft = UDim.new(0, 3), PaddingBottom = UDim.new(0, 3) }, grid)
+	new("UIGridLayout", { CellPadding = UDim2.fromOffset(9, 9), CellSize = UDim2.fromOffset(134, 44), SortOrder = Enum.SortOrder.LayoutOrder }, grid)
+	local full = text(right, "", 38, CREAM, { Position = UDim2.fromOffset(0, 436) })
 	local first, family, spinning = nil, r.family, false
 	local begin
 	local function refresh()
 		full.Text = (first or "...") .. " " .. (if spinning then "..." else family)
 		begin.TextTransparency = if first and not spinning then 0 else 0.6
 	end
-	local cells = {}
-	for i, n in Families.Names do
-		local b = new("TextButton", { Name = n, LayoutOrder = i, BackgroundColor3 = CELL, BorderSizePixel = 0, AutoButtonColor = false, FontFace = FONT, Text = n, TextSize = 21, TextColor3 = DIM }, grid)
-		local s = border(b)
-		local function mark(over)
-			local on = first == n
-			s.Color = if on then CREAM elseif over then DIM else IRON
-			b.TextColor3 = if on or over then CREAM else DIM
+	local tabs, cells = {}, {}
+	local function names(sex)
+		first = nil
+		table.clear(cells)
+		for _, x in grid:GetChildren() do if x:IsA("GuiButton") then x:Destroy() end end
+		grid.CanvasPosition = Vector2.zero
+		for k, t in tabs do
+			t.b.TextColor3 = if k == sex then CREAM else DIM
+			t.line.Visible = k == sex
 		end
-		b.MouseEnter:Connect(function() mark(true) end) b.MouseLeave:Connect(function() mark(false) end)
-		b.SelectionGained:Connect(function() mark(true) end) b.SelectionLost:Connect(function() mark(false) end)
-		b.Activated:Connect(function()
-			first = n
-			for _, c in cells do c(false) end
-			refresh()
-		end)
-		table.insert(cells, mark)
+		for i, n in Families.Names[sex] do
+			local b = new("TextButton", { Name = n, LayoutOrder = i, BackgroundColor3 = CELL, BorderSizePixel = 0, AutoButtonColor = false, FontFace = FONT, Text = n, TextSize = if #n > 10 then 17 else 20, TextColor3 = DIM }, grid)
+			local s = border(b)
+			local function mark(over)
+				local on = first == n
+				s.Color = if on then CREAM elseif over then DIM else IRON
+				b.TextColor3 = if on or over then CREAM else DIM
+			end
+			b.MouseEnter:Connect(function() mark(true) end) b.MouseLeave:Connect(function() mark(false) end)
+			b.SelectionGained:Connect(function() mark(true) end) b.SelectionLost:Connect(function() mark(false) end)
+			b.Activated:Connect(function()
+				first = n
+				for _, c in cells do c(false) end
+				refresh()
+			end)
+			table.insert(cells, mark)
+		end
+		if begin then refresh() end
 	end
+	for i, sex in { "Male", "Female" } do
+		local b = new("TextButton", { Name = sex, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, (i - 1.5) * 170, 0, 0), Size = UDim2.fromOffset(150, 40), BackgroundTransparency = 1, AutoButtonColor = false, FontFace = FONT, Text = sex, TextSize = 26, TextColor3 = DIM }, right)
+		tabs[sex] = { b = b, line = new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromOffset(34, 2), BackgroundColor3 = CREAM, BorderSizePixel = 0, Visible = false }, b) }
+		b.Activated:Connect(function() names(sex) end)
+	end
+	names("Male")
 
 	local again
 	-- les noms défilent, ralentissent et s'arrêtent sur la famille tirée par le serveur

@@ -20,7 +20,7 @@ local jumpAsked = false
 local jumpAction -- Espace (ou le bouton de saut) : le garder enfoncé accroche au mur
 local nextSlideAt, nextClimbAt, nextWallAt, nextVaultAt = 0, 0, 0, 0
 local lastWall = Vector3.zero
-local lateJump, lateJumpUntil = Vector3.zero, 0 -- on peut encore sauter juste après la fin du mur
+local lateJump, lateJumpUntil = nil, 0 -- on peut encore sauter juste après la fin du mur
 local pushingSince, mantledAt = nil, -math.huge
 local carry = 0 -- élan gagné par le parkour ; il redescend en douceur
 local side = 1
@@ -308,6 +308,18 @@ local function aimJump(s, normal, mine)
 	lastWall, nextWallAt = normal, os.clock() + 0.6 -- il quitte vraiment ce mur, il ne se remet pas à courir dessus
 	wallJump(s, direction * J.aim * (1 - 0.3 * math.max(look.Y, 0)), mine, J.up + 14 * math.clamp(look.Y, -0.5, 0.85))
 end
+-- saut depuis une course sur un mur : il part vers là où regarde la caméra. Plus elle regarde haut, plus il monte
+local function lookJump(s, normal, along, speed, mine)
+	local J, look = P.WallJump, workspace.CurrentCamera.CFrame.LookVector
+	local flat = Decor.Flat(look) or along
+	local out = flat:Dot(normal)
+	-- même s'il regarde le mur, il s'en écarte assez pour ne pas le frotter
+	local direction = Decor.Flat(flat - normal * out + normal * math.max(out, 0.35)) or normal
+	-- à la troisième personne, la caméra regarde un peu vers le bas : c'est ça, « tout droit »
+	local rise = math.clamp((look.Y + 0.12) / 0.72, -0.5, 1)
+	local pace = math.max(J.aim, speed * J.keep + math.max(direction:Dot(along), 0) * speed * 0.2) * (1 - 0.6 * math.max(rise, 0) ^ 1.5)
+	wallJump(s, direction * pace, mine, J.up + (if rise > 0 then J.sky * rise else 22 * rise))
+end
 local function mantle(s, goal, into)
 	local mine = enter(s, "Mantle")
 	local from = s.root.Position
@@ -488,13 +500,11 @@ local function wallRun(s, which, wall)
 	finish()
 	lastWall, nextWallAt = normal, os.clock() + 0.6
 	if token ~= mine or not alive(s) then return end
-	local away = along * speed * P.WallJump.keep + normal * P.WallJump.away
 	if leap then
-		local look = Decor.Flat(workspace.CurrentCamera.CFrame.LookVector)
-		if look and look:Dot(normal) > 0.3 then aimJump(s, normal, mine) else wallJump(s, away, mine) end
+		lookJump(s, normal, along, speed, mine)
 	else
 		carry = speed
-		lateJump, lateJumpUntil = away, os.clock() + 0.3
+		lateJump, lateJumpUntil = { normal, along, speed }, os.clock() + 0.3
 	end
 	leave(s, mine)
 end
@@ -570,7 +580,7 @@ local function onJump()
 		jumpAsked = true
 	elseif os.clock() < lateJumpUntil then
 		lateJumpUntil = 0
-		wallJump(s, lateJump, token)
+		lookJump(s, lateJump[1], lateJump[2], lateJump[3], token)
 	elseif free(s) and s.hum.FloorMaterial ~= Enum.Material.Air then
 		local direction = Decor.Flat(s.hum.MoveDirection)
 		local o = direction and Decor.Obstacle(s.root, direction, 3)

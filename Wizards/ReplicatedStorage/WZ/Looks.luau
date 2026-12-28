@@ -88,7 +88,8 @@ L.Lists = {
 		rgb(82, 118, 148), rgb(120, 136, 146), rgb(56, 58, 66), rgb(122, 78, 108),
 	},
 }
-L.Default = { Eyes = 1, Brows = 1, Nose = 1, Mouth = 1, Hair = 1, Glasses = 1, Outfit = 1, Coat = 1, Skin = 2, HairColor = 2, EyeColor = 1 }
+L.Lists.Body = { { name = "Male" }, { name = "Female", female = true } }
+L.Default = { Body = 1, Eyes = 1, Brows = 1, Nose = 1, Mouth = 1, Hair = 1, Glasses = 1, Outfit = 1, Coat = 1, Skin = 2, HairColor = 2, EyeColor = 1 }
 
 -- rend toujours un look valide, peu importe ce qu'on reçoit
 function L.clean(t)
@@ -126,6 +127,11 @@ function L.apply(char, look)
 	look = L.clean(look)
 	local head = char:FindFirstChild("Head")
 	if not head then return end
+
+	-- corps : une femme a le torse « Woman » classique ; les bras et les jambes sont les mêmes
+	local female = L.Lists.Body[look.Body].female
+	char:SetAttribute("Female", female) -- la fumée et le grimoire s'en servent
+	local shapes = script.Parent.Woman
 
 	-- peau
 	local skin = L.Lists.Skin[look.Skin]
@@ -205,7 +211,9 @@ function L.apply(char, look)
 	for _, src in wardrobe and wardrobe:GetChildren() or {} do
 		local limb = char:FindFirstChild(src.Name)
 		if limb then
-			local p = wear(src, limb)
+			local curvy = female and src.Name == "Torso"
+			local p = wear(if curvy then shapes.Torso else src, limb)
+			if curvy then src.SurfaceAppearance:Clone().Parent = p end -- même forme que l'original, avec l'image de cette tenue
 			p.Name = "Wear" .. src.Name:gsub(" ", "")
 			p.Color = skin -- visible au col et aux mains, là où le dessin est transparent
 			limb.Transparency = 1
@@ -218,7 +226,7 @@ function L.apply(char, look)
 	for _, src in rack and rack:GetChildren() or {} do
 		local limb = char:FindFirstChild(src:GetAttribute("Limb") or src.Name)
 		if limb then
-			local p = wear(src, limb)
+			local p = wear(if female and src.Name == "Torso" and shapes:FindFirstChild(coat.model) then shapes[coat.model] else src, limb)
 			p.Name = "Coat" .. src.Name:gsub(" ", "")
 			p.Parent = char
 		end

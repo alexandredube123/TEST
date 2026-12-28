@@ -428,7 +428,10 @@ RunService.PreSimulation:Connect(function(dt)
 
 	-- le corps se tourne vers la visée pour attaquer et pour parer
 	local parrying = os.clock() < me.parrying
-	local active = not me.move and (attacking or parrying or (os.clock() < me.face and not me.sprint))
+	-- souris verrouillée (shift lock) : Roblox tourne déjà le personnage avec la caméra. On n'y touche jamais, sinon il se « déverrouille » un instant
+	local locked = UIS.MouseBehavior == Enum.MouseBehavior.LockCenter
+	if locked then me.easing = 0 end
+	local active = not locked and not me.move and (attacking or parrying or (os.clock() < me.face and not me.sprint))
 	-- la visée finie, il se retourne vers sa course en douceur : sans ça, le corps et les jambes claquent d'un coup
 	if active then me.easing = os.clock() + 0.4 end
 	local easing = not active and not me.move and os.clock() < (me.easing or 0) and me.hum.MoveDirection.Magnitude > 0.05 and me.hum.Health > 0
