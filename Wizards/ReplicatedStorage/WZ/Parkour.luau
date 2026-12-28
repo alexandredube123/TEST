@@ -16,12 +16,12 @@ local State = Enum.HumanoidStateType
 local M = {}
 local me -- le personnage actuel
 local token = 0 -- change à chaque action : une ancienne action qui voit un autre numéro s'arrête
-local jumpAsked, climbUsed = false, false
+local jumpAsked = false
+local jumpAction -- Espace (ou le bouton de saut) : le garder enfoncé accroche au mur
 local nextSlideAt, nextClimbAt, nextWallAt, nextVaultAt = 0, 0, 0, 0
 local lastWall = Vector3.zero
 local lateJump, lateJumpUntil = Vector3.zero, 0 -- on peut encore sauter juste après la fin du mur
 local pushingSince, mantledAt = nil, -math.huge
-local wallUps = 0
 local carry = 0 -- élan gagné par le parkour ; il redescend en douceur
 local side = 1
 
@@ -42,6 +42,7 @@ local function wish() -- x : droite, y : avant ; puis la direction au sol, selon
 	return Decor.Flat(look * v.Y + look:Cross(UP) * v.X), v
 end
 local function move0(s) return s.hum.MoveDirection end
+local function held() return jumpAction ~= nil and jumpAction:GetState() == true end
 local function flatSpeed(s) return (s.root.AssemblyLinearVelocity * FLAT).Magnitude end
 local function sprinting(s) return s.sprint and s.hum.MoveDirection.Magnitude > 0.05 end
 local function free(s)
@@ -262,27 +263,48 @@ end
 
 ---------------------------------------------------------------- murs
 -- push : la poussée loin du mur + ce qui reste de l'élan
-local function wallJump(s, push, mine)
+local function wallJump(s, push, mine, up)
 	local J = P.WallJump
 	local direction, speed = push.Unit, math.min(push.Magnitude, J.max)
 	s.root.CFrame = CFrame.lookAt(s.root.Position, s.root.Position + direction)
-	s.root.AssemblyLinearVelocity = direction * speed + UP * J.up
+	s.root.AssemblyLinearVelocity = direction * speed + UP * (up or J.up)
 	Son.Puff(s.root.Position - UP * 2 - direction, -direction, 5)
 	Corps.hop(s.char)
-	climbUsed = false
+	nextClimbAt = os.clock() + 0.25
 	carry = speed
 	task.spawn(dash, s, direction, speed, 0.28, mine, nil, 0.92)
 end
--- il pousse sur le mur et bondit plus haut, face à lui (deux fois avant de retoucher le sol)
-local function wallUp(s, into)
-	wallUps += 1
-	s.root.CFrame = CFrame.lookAt(s.root.Position, s.root.Position + into)
-	s.root.AssemblyLinearVelocity = -into * 3 + UP * P.WallJump.above
-	Son.Puff(s.root.Position - UP * 2.4 + into, -into, 5)
-	Son.Play("Jump", s.root, 1.3)
+-- propulsion : il se ramasse contre le mur, pousse des bras et des jambes, et jaillit vers le haut
+local function wallUp(s, into, mine)
+	local root = s.root
+	s.grip -= P.Climb.leap
 	play(s, "WallUp")
-	climbUsed, carry = false, 0
-	nextClimbAt = os.clock() + 0.34
+	s.hum.AutoRotate = false
+	root.CFrame = CFrame.lookAlong(root.Position, into)
+	local push, a = pusher(root)
+	push.MaxForce, push.VectorVelocity, push.Parent = 1e5, into * 1.5 - UP * 3, root
+	local t = os.clock()
+	while os.clock() - t < 0.1 and token == mine and alive(s) do RunService.PreSimulation:Wait() end
+	push:Destroy()
+	a:Destroy()
+	nextClimbAt = os.clock() + 0.3
+	if token ~= mine or not alive(s) then return end
+	root.AssemblyLinearVelocity = UP * P.WallJump.above - into * 2.5
+	root.AssemblyAngularVelocity = Vector3.zero
+	Son.Puff(root.Position - UP * 2.6 + into, -into, 9)
+	Son.Play("Jump", root, 1.15)
+	carry = 0
+end
+-- saut depuis un mur, vers là où regarde la caméra. S'il regarde le mur : propulsion vers le haut
+local function aimJump(s, normal, mine)
+	local J, look = P.WallJump, workspace.CurrentCamera.CFrame.LookVector
+	local flat = Decor.Flat(look) or -normal
+	local out = flat:Dot(normal)
+	if out < -0.5 or look.Y > 0.85 then return wallUp(s, -normal, mine) end
+	-- la caméra peut longer le mur : on garde toujours assez d'écart pour ne pas le frotter
+	local direction = Decor.Flat(flat - normal * out + normal * math.max(out, 0.4)) or normal
+	lastWall, nextWallAt = normal, os.clock() + 0.6 -- il quitte vraiment ce mur, il ne se remet pas à courir dessus
+	wallJump(s, direction * J.aim * (1 - 0.3 * math.max(look.Y, 0)), mine, J.up + 14 * math.clamp(look.Y, -0.5, 0.85))
 end
 local function mantle(s, goal, into)
 	local mine = enter(s, "Mantle")
@@ -332,29 +354,36 @@ local function stepUp(s, ledge, direction)
 	until u >= 1
 end
 
+-- Espace maintenu : il est accroché. W monte, S descend, A et D longent le mur, sans touche il reste en place.
+-- Espace relâché puis réappuyé : saut dans la direction visée
 local function climb(s, wall)
+	local C = P.Climb
 	local mine = enter(s, "Climb")
 	local root = s.root
 	local normal = Decor.Flat(wall.Normal)
 	local set, finish = grip(s, "Climb")
 	local clip = s.tr.Climb
 	local began, dt = os.clock(), 1 / 60
-	local ledge, leap = nil, false
-	local quiet, lost, stuck, out = 0, 0, 0, 0
+	local ledge, over, leap, released = nil, false, false, nil
+	local lost, out = 0, 0
 	while token == mine and alive(s) do
-		local time = os.clock() - began
+		local now = os.clock()
+		local time = now - began
 		local hit = Decor.Front(root, -normal, 4.6)
 		wall = hit or wall
 		ledge = Decor.Ledge(root, wall)
-		local move = s.hum.MoveDirection
-		local toward = move:Dot(-normal)
-		-- petites tolérances : une touche relâchée un instant ou un trou dans la pierre ne fait pas tomber
-		quiet = if toward < 0.1 then quiet + dt else 0
+		local _, keys = wish()
+		local up = if math.abs(keys.Y) > 0.1 then math.sign(keys.Y) else 0
+		released = if held() then nil else released or now
 		lost = if hit then 0 else lost + dt
+		s.grip -= dt * (if keys.Magnitude > 0.1 then 1 else C.rest)
 		if jumpAsked then
 			leap = true
 			break
-		elseif ledge or lost > 0.12 or quiet > 0.14 or stuck > 0.2 or time > P.Climb.time then
+		elseif ledge and up > 0 then
+			over = true
+			break
+		elseif lost > 0.12 or s.grip <= 0 or (released and now - released > C.grace) or (up < 0 and time > 0.2 and Decor.Height(root) < 0.2) then
 			break
 		end
 		if hit then
@@ -362,29 +391,43 @@ local function climb(s, wall)
 			normal = Decor.Flat(normal:Lerp(target, 1 - math.exp(-12 * dt))) or target
 		end
 		-- surplomb : on s'écarte pour passer par-dessus
-		local ceiling = Decor.Overhead(root, normal, 3.2)
+		local ceiling = up > 0 and Decor.Overhead(root, normal, 3.2)
 		if ceiling and Decor.Around(root, normal, 2.6, UP, 4) then out = 0.3 end
-		stuck = if ceiling and out <= 0 then stuck + dt else 0
 		out = math.max(out - dt, 0)
 		local gap = (root.Position - wall.Position):Dot(normal)
 		local want = if out > 0 then 3.5 else 1.25
+		-- de côté : on suit le mur, et on s'arrête à son bord
+		local across = workspace.CurrentCamera.CFrame.RightVector * FLAT * keys.X
+		across -= normal * across:Dot(normal)
+		if across.Magnitude < 0.2 or not Decor.Beside(root, normal, across.Unit) then across = Vector3.zero end
 		-- chaque traction donne un élan : on monte par à-coups souples, au rythme des bras
 		local length = math.max(clip.Length, 0.1)
-		local pull = 1 + 0.38 * math.cos(4 * math.pi * (clip.TimePosition / length - 0.28))
-		local rise = if ceiling then (if out > 0 then 6 else 0) else P.Climb.speed * math.min(0.45 + time * 2.2, 1) * (1 - 0.45 * time / P.Climb.time) * pull
-		set(Vector3.new(0, rise, 0) + (move + normal * toward) * 9 - normal * math.clamp((gap - want) * 9, -16, 16), -normal, dt)
-		clip:AdjustSpeed(math.clamp(root.AssemblyLinearVelocity.Y / 4.1, 0.5, 3) * length) -- les mains ne glissent pas sur la pierre
+		local phase = clip.TimePosition / length % 1
+		local pull = 1 + 0.38 * math.cos(4 * math.pi * (phase - 0.28))
+		local rise = if up > 0 then (if ceiling then (if out > 0 then 6 else 0) else C.speed * math.min(0.45 + time * 2.2, 1) * pull)
+			elseif up < 0 then -C.down
+			elseif s.grip < 0.9 then -2.5 -- ses mains glissent : il va lâcher
+			else 0
+		set(Vector3.new(0, rise, 0) + across * C.side - normal * math.clamp((gap - want) * 9, -16, 16), -normal, dt)
+		local pace
+		if up ~= 0 or across.Magnitude > 0 then
+			local v = root.AssemblyLinearVelocity.Y
+			pace = if up ~= 0 then math.clamp(v / 4.1, -2.4, 3) else across.Magnitude * C.side / 4.1 -- les mains ne glissent pas sur la pierre
+			if up > 0 then pace = math.max(pace, 0.5) end
+		else -- immobile : il finit son geste, les deux mains sur le mur, et respire
+			local rest = if phase > 0.25 and phase < 0.75 then 0.5 else 0
+			pace = math.clamp(-((phase - rest + 0.5) % 1 - 0.5) * 9, -1.6, 1.6) + 0.05 * math.sin(time * 2.3)
+		end
+		clip:AdjustSpeed(pace * length)
 		dt = RunService.PreSimulation:Wait()
 	end
 	finish()
 	if token ~= mine or not alive(s) then return end
 	nextClimbAt = os.clock() + 0.3
-	climbUsed = true
-	if ledge then return mantle(s, ledge, -normal) end
+	if over then return mantle(s, ledge, -normal) end
 	if leap then
-		local wanted = Decor.Flat(s.hum.MoveDirection) or Decor.Flat(workspace.CurrentCamera.CFrame.LookVector)
-		if wanted and wanted:Dot(-normal) > 0.25 and wallUps < 2 then wallUp(s, -normal) else wallJump(s, normal * (P.WallJump.away + 4) + move0(s) * 6, mine) end
-	elseif lost > 0.12 then -- on a dépassé le haut du mur : petit élan pour retomber dessus
+		aimJump(s, normal, mine)
+	elseif lost > 0.12 and root.AssemblyLinearVelocity.Y > 3 then -- on a dépassé le haut du mur : petit élan pour retomber dessus
 		root.AssemblyLinearVelocity = -normal * 13 + UP * 18
 	end
 	leave(s, mine)
@@ -445,7 +488,8 @@ local function wallRun(s, which, wall)
 	if token ~= mine or not alive(s) then return end
 	local away = along * speed * P.WallJump.keep + normal * P.WallJump.away
 	if leap then
-		wallJump(s, away, mine)
+		local look = Decor.Flat(workspace.CurrentCamera.CFrame.LookVector)
+		if look and look:Dot(normal) > 0.3 then aimJump(s, normal, mine) else wallJump(s, away, mine) end
 	else
 		carry = speed
 		lateJump, lateJumpUntil = away, os.clock() + 0.3
@@ -459,12 +503,13 @@ local function find(s)
 	local move, state = hum.MoveDirection, hum:GetState()
 	local inAir = state == State.Freefall or state == State.Jumping
 	if not inAir then
-		climbUsed, lastWall, wallUps = false, Vector3.zero, 0
+		lastWall, s.grip = Vector3.zero, P.Climb.time
 		local t = s.moveTrack -- retombé avant la fin du salto ou de l'élan au mur : la réception prend le relais
 		if t and not s.move and (t == s.tr.SlideJump or t == s.tr.WallUp) and t.TimePosition > 0.25 then stop(s) end
 	end
-	if move.Magnitude < 0.1 or not free(s) or hum.Sit then return end
-	local direction = move.Unit
+	local grab = inAir and held()
+	if (move.Magnitude < 0.1 and not grab) or not free(s) or hum.Sit then return end
+	local direction = if move.Magnitude < 0.1 then Decor.Flat(root.CFrame.LookVector) or Vector3.zAxis else move.Unit
 	if not inAir then
 		pushingSince = if flatSpeed(s) < 4 then pushingSince or now else nil
 		if pushingSince and now - pushingSince > 0.05 and now > nextVaultAt then
@@ -482,7 +527,7 @@ local function find(s)
 			if wall then
 				local ledge = Decor.Ledge(root, wall)
 				if ledge then return task.spawn(mantle, s, ledge, Decor.Flat(-wall.Normal)) end
-				return task.spawn(climb, s, wall)
+				if held() then return task.spawn(climb, s, wall) end
 			end
 		end
 		if sprinting(s) and now > nextVaultAt then
@@ -492,12 +537,17 @@ local function find(s)
 		return
 	end
 	if now > nextClimbAt then
-		local wall = Decor.Front(root, direction, 2.4)
+		local reach = if grab then 3.2 else 2.4
+		local wall = Decor.Front(root, direction, reach)
+		if not wall and grab then -- Espace maintenu : le mur visé compte aussi
+			local look = Decor.Flat(workspace.CurrentCamera.CFrame.LookVector)
+			wall = look and Decor.Front(root, look, reach)
+		end
 		if wall then
 			local ledge = Decor.Ledge(root, wall)
 			if ledge then
 				return task.spawn(mantle, s, ledge, Decor.Flat(-wall.Normal))
-			elseif not climbUsed and root.AssemblyLinearVelocity.Y > -45 then
+			elseif grab and (s.grip or 0) > 0.3 and root.AssemblyLinearVelocity.Y > -70 then
 				return task.spawn(climb, s, wall)
 			end
 		end
@@ -682,7 +732,7 @@ end
 function M.spawn(s)
 	token += 1
 	me = s
-	carry, climbUsed, wallUps, pushingSince = 0, false, 0, nil
+	carry, pushingSince, s.grip = 0, nil, P.Climb.time
 	nextSlideAt, nextClimbAt, nextWallAt, nextVaultAt, lateJumpUntil = 0, 0, 0, 0, 0
 	s.moveTrack, s.move, s.push = nil, nil, nil
 end
@@ -717,7 +767,8 @@ function M.step(s, dt)
 end
 
 function M.bind(ctx, current)
-	ctx:WaitForChild("Jump").Pressed:Connect(onJump)
+	jumpAction = ctx:WaitForChild("Jump")
+	jumpAction.Pressed:Connect(onJump)
 	ctx:WaitForChild("Slide").Pressed:Connect(slide)
 	ctx:WaitForChild("Smoke").Pressed:Connect(smoke)
 	ctx:WaitForChild("Dodge").Pressed:Connect(function() M.dodge(current()) end)

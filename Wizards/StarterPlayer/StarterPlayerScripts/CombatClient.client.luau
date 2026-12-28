@@ -256,17 +256,17 @@ FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f, g)
 		-- chez celui dont le sort est paré, la baguette crache des étincelles
 		local tip = g and g:FindFirstChild("Wand") and g.Wand:FindFirstChild("Tip")
 		if tip then Spell.impact(tip.WorldPosition, tip.WorldCFrame.LookVector, "Backfire") end
-		if me and g == me.char then shake = 0.7 end
+		if me and g == me.char then shake = 0.35 end
 		if mine then
 			-- le choc fige le geste un instant, puis il repart
 			local p, now = me.parry, os.clock()
 			me.parryReady = math.min(me.parryReady, now + Cfg.Guard.reward)
 			if p and p.IsPlaying then
 				p.TimePosition = math.max(p.TimePosition, 0.1)
-				p:AdjustSpeed(0.06)
-				task.delay(0.075, function() p:AdjustSpeed(1) end)
+				p:AdjustSpeed(0.1)
+				task.delay(0.05, function() p:AdjustSpeed(1) end)
 			end
-			shake = 0.9
+			shake = 0.3
 		end
 	elseif what == "Disarm" then
 		Spell.disarm(a, b, c)

@@ -109,6 +109,11 @@ function Parkour.Overhead(root: BasePart, normal: Vector3, reach: number): boole
 	return false
 end
 
+-- accroché au mur : y a-t-il encore du mur de ce côté ?
+function Parkour.Beside(root: BasePart, normal: Vector3, direction: Vector3): boolean
+	return cast(root.Position + direction * 0.9, -normal * 4) ~= nil and cast(root.Position, direction * 1.6) == nil
+end
+
 -- en s'écartant un peu du mur (relief, surplomb), le passage est-il libre ?
 function Parkour.Around(root: BasePart, normal: Vector3, out: number, direction: Vector3, reach: number): boolean
 	return cast(root.Position, normal * out) == nil and cast(root.Position + normal * out, direction * reach) == nil

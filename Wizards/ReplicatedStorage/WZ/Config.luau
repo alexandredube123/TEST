@@ -90,8 +90,8 @@ local C = {
 		Slide = { push = 5, max = 34, min = 13, friction = 17, slope = 60, time = 1.15, cooldown = 0.6, turn = 42 }, -- Shift (ou C) en courant : on garde sa vitesse, le sol freine, une pente relance
 		SlideJump = { push = 6, max = 38, up = 37 }, -- saut pendant une glissade : la vitesse de la glissade + push
 		WallRun = { speed = 22, max = 32, time = 1.45, tilt = 5 }, -- il garde sa vitesse d'arrivée, qui descend vers speed
-		WallJump = { away = 20, keep = 0.8, max = 32, up = 40, above = 45 }, -- keep : part de l'élan gardée ; above : saut vers le haut, face au mur
-		Climb = { speed = 8, time = 3 }, -- après ce temps il lâche le mur
+		WallJump = { away = 20, keep = 0.8, max = 32, up = 40, above = 56, aim = 30 }, -- keep : part de l'élan gardée ; above : propulsion vers le haut, face au mur ; aim : vitesse du saut dans la direction visée
+		Climb = { speed = 8, down = 7, side = 6, time = 6, rest = 0.35, leap = 1.1, grace = 0.28 }, -- Espace maintenu. time : force en secondes, elle revient au sol ; rest : part de force utilisée sans bouger ; leap : force d'une propulsion ; grace : temps pour relâcher et réappuyer sur Espace
 		Mantle = 0.52, -- se hisser sur un rebord
 		Vault = { min = 0.34, max = 0.44 }, -- secondes pour passer. -- passer un obstacle (tout seul en sprintant, sinon avec Espace)
 		Dodge = { speed = 31, time = 0.42, steer = 430, cooldown = 1, safe = 0.3 }, -- steer = degrés par seconde : on peut courber l'esquive ; safe = secondes où les sorts passent à travers
