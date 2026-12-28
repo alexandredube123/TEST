@@ -55,7 +55,7 @@ local function register(char, player)
 	local s = {
 		char = char, hum = hum, root = root, player = player,
 		mana = MANA.max, combo = 0, lastAtk = 0, busy = 0, spent = 0,
-		armed = player == nil, stun = 0, parryUntil = 0, parryAt = 0, side = 1, dodgeUntil = 0, dodgeAt = 0,
+		armed = player == nil, stun = 0, daze = 0, parryUntil = 0, parryAt = 0, side = 1, dodgeUntil = 0, dodgeAt = 0,
 	}
 	states[char] = s
 	giveWand(char, char:GetAttribute("WandName") or Cfg.DefaultWand)
@@ -74,12 +74,15 @@ local function parry(s, side, now)
 	return true
 end
 
-local function stun(s, t, now)
-	s.stun = math.max(s.stun, now + t)
+-- kind : "Hit" (touché) ou "Parried" (son sort a été paré)
+local function stun(s, kind, now)
+	local t = Cfg.Stun[kind]
+	s.stun, s.daze = math.max(s.stun, now + t.freeze), math.max(s.daze, now + t.daze)
 	s.pending, s.parryUntil = nil, 0
 	if s.char:GetAttribute("Smoke") then s.char:SetAttribute("Smoke", nil) end -- un sort reçu le fait sortir de la fumée
+	s.char:SetAttribute("StunKind", kind)
 	s.char:SetAttribute("Stun", (s.char:GetAttribute("Stun") or 0) + 1)
-	s.char:SetAttribute("StunTime", t)
+	if s.react then s.react(kind) end
 end
 
 local function finish(i, p, pos, normal, kind)
@@ -93,13 +96,16 @@ end
 local function deflect(p, s, pos, now)
 	local cf = s.root.CFrame
 	local dir = (cf.RightVector * s.side + cf.LookVector * 0.45 + Vector3.new(0, 0.3, 0)).Unit
+	local caster = p.owner
+	if not p.parried and caster ~= s and states[caster.char] then stun(caster, "Parried", now) end -- celui qui a lancé le sort perd sa garde
+	p.parried = true
 	p.owner, p.dir, p.pos, p.born = s, dir, pos, now - Cfg.Life + G.life
 	p.speed = math.min(p.speed * G.speed, G.maxSpeed)
 	p.params.FilterDescendantsInstances = { s.char }
 	s.mana = math.min(MANA.max, s.mana + MANA.parryGain)
 	s.parryUntil = math.max(s.parryUntil, now + 0.12) -- laisse parer deux sorts collés
 	s.parryAt = now - G.cooldown + G.reward
-	FX:FireAllClients("Deflect", p.id, pos, dir, p.speed, s.char, p.idx)
+	FX:FireAllClients("Deflect", p.id, pos, dir, p.speed, s.char, p.idx, caster.char)
 end
 
 local function hitBody(i, p, s, pos, normal, now)
@@ -107,7 +113,7 @@ local function hitBody(i, p, s, pos, normal, now)
 		return deflect(p, s, pos, now)
 	end
 	s.hum:TakeDamage(p.dmg)
-	stun(s, Cfg.HitStun, now)
+	stun(s, "Hit", now)
 	local k = Cfg.M1[p.idx].knock
 	if k then
 		local v = (p.dir * Vector3.new(1, 0, 1)) * k + Vector3.new(0, 14, 0)
@@ -144,7 +150,7 @@ local function fire(s, idx, origin, dir, id)
 end
 
 local function begin(s, now)
-	if not s.armed or s.char:GetAttribute("Smoke") or s.stun > now or now < s.busy - 0.08 or s.mana < MANA.m1 then return end
+	if not s.armed or s.char:GetAttribute("Smoke") or s.stun > now or s.daze > now + 0.05 or now < s.busy - 0.08 or s.mana < MANA.m1 then return end
 	local idx = if now - s.lastAtk > Cfg.ComboReset + 0.15 then 1 else s.combo % 4 + 1
 	s.combo, s.lastAtk, s.busy = idx, now, now + Cfg.M1[idx].len
 	s.mana -= MANA.m1
@@ -253,4 +259,73 @@ local function onPlayer(plr)
 	if plr.Character then task.spawn(register, plr.Character, plr) end
 end
 Players.PlayerAdded:Connect(onPlayer)
-for _, p in Players:GetPla... (truncated)
+for _, p in Players:GetPlayers() do task.spawn(onPlayer, p) end
+
+-- Mannequins : Idle encaisse, Shooter tire (pour pratiquer la parade), Parrier pare un sort sur deux
+local function dummy(model)
+	local template = model:Clone()
+	local mode = model:GetAttribute("Mode")
+	local s = register(model)
+	if not s then return end
+	s.hum.BreakJointsOnDeath = true
+	local animator = s.hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", s.hum)
+	local tr = {}
+	for k, v in Cfg.Anims do
+		local an = Instance.new("Animation")
+		an.AnimationId = v
+		tr[k] = animator:LoadAnimation(an)
+	end
+	if mode == "Idle" then tr.Idle:Play(0.2) else tr.Combat:Play(0.2) end
+	local flip = false
+	s.react = function(kind)
+		flip = not flip
+		for i = 1, 4 do tr["M1_" .. i]:Stop(0.05) end
+		tr[if kind == "Parried" then "Parried" elseif flip then "Hit" else "Hit2"]:Play(0.05)
+	end
+	local alive = true
+	s.hum.Died:Once(function()
+		alive = false
+		task.wait(3)
+		model:Destroy()
+		template.Parent = workspace.Dummies
+		dummy(template)
+	end)
+	if mode == "Parrier" then
+		local ready = 0
+		s.auto = function(p, pos, now)
+			local to = s.root.Position - pos
+			if now < ready or now < s.stun or to.Magnitude > p.speed * 0.13 + 3 or to.Unit:Dot(p.dir) < 0.9 then return end
+			ready = now + 0.55
+			s.root.CFrame = CFrame.lookAlong(s.root.Position, (-p.dir * Vector3.new(1, 0, 1)).Unit)
+			s.parryAt = 0
+			if parry(s, -s.side, now) then tr[if s.side == 1 then "Parry" else "Parry2"]:Play(0.04) end
+		end
+	elseif mode == "Shooter" then
+		task.spawn(function()
+			while alive do
+				task.wait(s.combo == 4 and 2.2 or 0.75)
+				local target, best = nil, 38 -- portée : approche-toi pour lancer l'entraînement
+				for _, o in states do
+					if o.player then
+						local d = (o.root.Position - s.root.Position).Magnitude
+						if d < best then target, best = o, d end
+					end
+				end
+				if not (target and alive) then continue end
+				local flat = Vector3.new(target.root.Position.X, s.root.Position.Y, target.root.Position.Z)
+				s.root.CFrame = CFrame.lookAt(s.root.Position, flat)
+				s.mana = MANA.max
+				local idx = begin(s, os.clock())
+				if not idx then continue end
+				tr["M1_" .. idx]:Play(0.05)
+				task.wait(Cfg.M1[idx].cast)
+				if not (alive and s.pending and target.root.Parent) then continue end
+				s.pending = nil
+				local origin = s.root.CFrame * Vector3.new(0.8, 0.7, -4.5)
+				serial += 1
+				fire(s, idx, origin, (target.root.Position - origin).Unit, "d" .. serial)
+			end
+		end)
+	end
+end
+for _, m in workspace:WaitForChild("Dummies"):GetChildren() do task.spawn(dummy, m) end

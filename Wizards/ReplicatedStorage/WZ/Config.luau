@@ -25,14 +25,18 @@ return {
 		-- parade : Parry chasse le sort à droite, Parry2 à gauche
 		Parry = id(96928706804726),
 		Parry2 = id(134219608019473),
+		-- touché (épaule droite ou gauche en arrière), et son propre sort paré
+		Hit = id(139631834141173),
+		Hit2 = id(73852908464166),
+		Parried = id(108664507288105),
 		-- parkour de Kagura et esquive (le saut, la chute et la réception sont faits par Corps)
 		Slide = id(134819039854943),
 		SlideJump = id(112937492336690),
 		Vault = id(82778270786874),
 		Mantle = id(101199197630125),
 		Climb = id(138858207544281),
-		WallRunLeft = id(108840465783526),
-		WallRunRight = id(136647421365652),
+		WallRunLeft = id(77165527899348),
+		WallRunRight = id(89612909300294),
 		WallUp = id(92282685135629),
 		SmokeIn = id(115198967408556),
 		SmokeOut = id(128897524227471),
@@ -66,7 +70,11 @@ return {
 		life = 0.9, -- il disparaît après ce temps
 		maxSpeed = 200,
 	},
-	HitStun = 0.22,
+	-- stun : pendant « daze », impossible d'attaquer ; pendant « freeze » (le tout début), impossible aussi de parer, d'esquiver ou de sprinter
+	Stun = {
+		Hit = { freeze = 0.22, daze = 0.5 },
+		Parried = { freeze = 0.3, daze = 0.85 }, -- ton sort vient d'être paré
+	},
 	Parkour = {
 		Accel = { up = 26, down = 34, ground = 20, air = 5, max = 38 }, -- prise de vitesse, ralentissement, puis perte d'élan au sol et en l'air
 		DoubleTap = 0.3, -- temps maximum entre les deux W pour sprinter

@@ -165,6 +165,7 @@ function M.has(key) return live[key] ~= nil end
 -- burst / ring / arcs = taille en studs (nil = absent), spark / smoke = nombre
 local KIND = {
 	Muzzle = { burst = 1.5, spark = 3, smoke = 1, light = 0.8 },
+	Backfire = { burst = 1.4, arcs = 2.4, spark = 12, smoke = 4, light = 1.2 },
 	Wall = { burst = 3, arcs = 2.8, spark = 9, smoke = 5, light = 1.6 },
 	Hit = { burst = 3.6, arcs = 4, ring = 3.4, spark = 14, smoke = 6, light = 2 },
 	Parry = { burst = 4.2, arcs = 5, ring = 6, spark = 30, smoke = 3, light = 4.5, c = COLOR.parry },

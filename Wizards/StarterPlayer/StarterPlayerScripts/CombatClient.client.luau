@@ -71,6 +71,10 @@ end
 function attack()
 	local now = os.clock()
 	if not me or not me.armed or me.move or now < me.ready or now < me.stun or me.hum.Health <= 0 then return end
+	if now < me.daze then
+		me.queued = me.daze - now < 0.2 -- encore sonné : un clic tout à la fin est gardé
+		return
+	end
 	if now < me.parrying then
 		me.queued = me.parrying - now < 0.3
 		return
@@ -115,6 +119,7 @@ local function parry()
 	me.parryReady, me.parrying, me.face, me.queued = now + G.cooldown, now + G.gesture, now + G.gesture + 0.2, false
 	me.side = -me.side
 	enterCombat()
+	if me.react then me.react:Stop(0.05) end
 	if me.parry then me.parry:Stop(0) end
 	me.parry = me.tr[if me.side == 1 then "Parry" else "Parry2"]
 	me.parry:Play(0.04)
@@ -182,7 +187,7 @@ local function onChar(char)
 	local hum = char:WaitForChild("Humanoid")
 	local root = char:WaitForChild("HumanoidRootPart")
 	local animator = hum:WaitForChild("Animator")
-	local s = { char = char, hum = hum, root = root, tr = {}, combo = 0, last = 0, busy = 0, stun = 0, face = 0, ready = 0, armed = false, base = Cfg.Walk.base, parrying = 0, parryReady = 0, side = -1, combat = 0, enterCombat = enterCombat }
+	local s = { char = char, hum = hum, root = root, tr = {}, combo = 0, last = 0, busy = 0, stun = 0, daze = 0, face = 0, ready = 0, armed = false, base = Cfg.Walk.base, parrying = 0, parryReady = 0, side = -1, combat = 0, enterCombat = enterCombat }
 	for k, a in anims do
 		s.tr[k] = animator:LoadAnimation(a)
 	end
@@ -190,9 +195,23 @@ local function onChar(char)
 	me = s
 	Parkour.spawn(s)
 	char:GetAttributeChangedSignal("Stun"):Connect(function()
-		local t = char:GetAttribute("StunTime") or 0
-		s.stun = os.clock() + t
-		s.parrying = 0
+		local kind = char:GetAttribute("StunKind")
+		local S = Cfg.Stun[kind] or Cfg.Stun.Hit
+		local t = S.freeze
+		s.stun, s.daze = os.clock() + t, math.max(s.daze, os.clock() + S.daze)
+		s.parrying, s.busy, s.queued = 0, 0, false
+		s.last += 1e-4 -- le sort en préparation est annulé
+		enterCombat()
+		if not s.move then
+			s.flip = not s.flip
+			if s.react then s.react:Stop(0.05) end
+			s.react = s.tr[if kind == "Parried" then "Parried" elseif s.flip then "Hit" else "Hit2"]
+			s.react:Play(0.04)
+		end
+		local mark = s.daze
+		task.delay(s.daze - os.clock() + 0.01, function()
+			if me == s and s.daze == mark and s.queued then attack() end
+		end)
 		if s.parry then s.parry:Stop(0.1) end
 		if s.cur then s.cur:Stop(0.1) end
 		setSpeed()
@@ -204,7 +223,7 @@ end
 player.CharacterAdded:Connect(onChar)
 if player.Character then task.spawn(onChar, player.Character) end
 
-FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f)
+FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f, g)
 	if what == "Shot" then
 		if not (me and e == me.char) then
 			Spell.shot(a, b, c, d, nil, e, false)
@@ -215,6 +234,10 @@ FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f)
 		local mine = me and e == me.char
 		Spell.impact(b, c, "Parry")
 		Spell.shot(a, f, b, c, d, e, mine, true)
+		-- chez celui dont le sort est paré, la baguette crache des étincelles
+		local tip = g and g:FindFirstChild("Wand") and g.Wand:FindFirstChild("Tip")
+		if tip then Spell.impact(tip.WorldPosition, tip.WorldCFrame.LookVector, "Backfire") end
+		if me and g == me.char then shake = 0.7 end
 		if mine then
 			-- le choc fige le geste un instant, puis il repart
 			local p, now = me.parry, os.clock()
