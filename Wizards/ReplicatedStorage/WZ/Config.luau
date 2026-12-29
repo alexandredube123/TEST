@@ -183,7 +183,7 @@ local C = {
 -- mis de côté pour plus tard : tout le code est là, il suffit de remettre true (et le mannequin Dummy_Duelist rangé dans ServerStorage.Plus_tard)
 C.Later = { Clash = true, Critical = true }
 -- heavy : distance à laquelle le gros sort touche un corps (il ne se pare pas)
-if C.Later.Critical then C.Spells.Critical = { name = "Critical", anim = "Critical", cast = 0.6, len = 1.15, dmg = 24, speed = 84, radius = 0.7, size = 2.3, mana = 20, cooldown = 9, knock = 66, stun = "Heavy", punish = 1.4, quick = 1.6, heavy = 2.4, color = Color3.fromRGB(176, 214, 255) } end
+if C.Later.Critical then C.Spells.Critical = { name = "Critical", anim = "Critical", cast = 0.6, len = 1.15, dmg = 24, speed = 84, radius = 0.7, size = 3, mana = 20, cooldown = 9, knock = 66, stun = "Heavy", punish = 1.4, quick = 1.6, heavy = 2.8, color = Color3.fromRGB(176, 214, 255) } end
 -- un sort s'utilise comme un M1 partout : Cfg.M1[1] ou Cfg.M1.Disarm
 setmetatable(C.M1, { __index = C.Spells })
 return C

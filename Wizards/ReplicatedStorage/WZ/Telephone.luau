@@ -173,10 +173,10 @@ local first
 local function row(i, str, sub, f)
 	local b = new("TextButton", { Name = str, Text = "", BackgroundTransparency = 1, AutoButtonColor = false, Selectable = f ~= nil }, page)
 	for k, v in at(8, ROW[i], 77, 22, W, 137) do b[k] = v end
-	local t = text(b, str, 3, 0, 62, 11.5, 77, 22, { TextColor3 = if f then INK else SOFT })
+	local t = text(b, str, 3, 1.5, 62, 11, 77, 22, { TextColor3 = if f then INK else SOFT })
 	if sub then text(b, sub, 3, 14.6, 71, 8.2, 77, 22, { TextColor3 = SOFT }) end
 	if not f then return end
-	local mark = text(b, ">", 67, 0, 8, 11.5, 77, 22, { TextColor3 = RED, Visible = false })
+	local mark = text(b, ">", 67, 1.5, 8, 11, 77, 22, { TextColor3 = RED, Visible = false })
 	local function lit(on) t.TextColor3, mark.Visible = if on then RED else INK, on end
 	b.MouseEnter:Connect(function() lit(true) end) b.MouseLeave:Connect(function() lit(false) end)
 	b.SelectionGained:Connect(function() lit(true) end) b.SelectionLost:Connect(function() lit(false) end)
@@ -279,37 +279,57 @@ local function copy(char)
 		x.Anchored, x.CanCollide, x.CanQuery, x.CanTouch, x.LocalTransparencyModifier = true, false, false, false, 0
 		if x.Transparency >= 1 then continue end
 		local mesh = x:FindFirstChildWhichIsA("FileMesh")
-		table.insert(list, { p = x, cf = x.CFrame, size = x.Size, mesh = mesh, scale = mesh and mesh.Scale, spin = math.random() * 6.28 })
+		table.insert(list, { p = x, cf = x.CFrame, size = x.Size, mesh = mesh, scale = mesh and mesh.Scale })
+	end
+	-- chaque pièce suit le membre dont elle est le plus près : la tête garde ses cheveux, le torse sa ceinture
+	local limbs = {}
+	for _, n in { "Head", "Torso", "Right Arm", "Left Arm", "Right Leg", "Left Leg" } do
+		local m = g:FindFirstChild(n)
+		if m then table.insert(limbs, { cf = m.CFrame, head = n == "Head" }) end
+	end
+	for _, l in list do
+		local best = math.huge
+		for _, m in limbs do
+			local d = (l.cf.Position - m.cf.Position).Magnitude * (if m.head then 0.7 else 1)
+			if d < best then best, l.limb = d, m end
+		end
+		l.rel = l.limb.cf:ToObjectSpace(l.cf)
 	end
 	g.Name = "Copy"
-	return g, list
+	return g, list, limbs
 end
 -- hole : fonction qui donne l'endroit où tout s'engouffre. back : dans l'autre sens
 local function swirl(char, hole, time, back)
-	local g, list = copy(char)
+	local g, list, limbs = copy(char)
 	local far = 0.1
-	for _, l in list do
-		l.d = (l.cf.Position - hole()).Magnitude
-		far = math.max(far, l.d)
+	for _, m in limbs do
+		m.d = (m.cf.Position - hole()).Magnitude
+		far = math.max(far, m.d)
 	end
 	hidden[char] = true
 	local function pose(t)
 		local to = hole()
+		for _, m in limbs do
+			local late = 0.4 * m.d / far -- la tête d'abord, les pieds en dernier
+			local u = math.clamp((t - late) / 0.6, 0, 1)
+			local e = u * u * (2.1 - 1.1 * u)
+			local way = m.cf.Position - to
+			local axis = if way.Magnitude > 0.05 then way.Unit else Vector3.yAxis
+			local turn = CFrame.fromAxisAngle(axis, 5 * e)
+			local side = axis:Cross(Vector3.xAxis)
+			side = if side.Magnitude > 0.1 then side.Unit else Vector3.zAxis
+			m.at = turn * m.cf.Rotation + to + way * (1 - e) + turn * side * 0.3 * math.sin(math.pi * e)
+			m.wide = math.max(0.015, (1 - e) ^ 1.1)
+			m.long = if m.head then m.wide else math.max(0.015, (1 - e) * (1 + 1.2 * math.sin(math.pi * e))) -- les membres s'étirent
+			m.gone = u >= 1
+		end
 		for _, l in list do
-			local late = 0.42 * l.d / far -- ce qui est près de l'écouteur part en premier
-			local u = math.clamp((t - late) / 0.58, 0, 1)
-			local e = u * u * (2.2 - 1.2 * u)
-			local thin, long = math.max(0.02, (1 - e) ^ 1.15), math.max(0.03, (1 - e ^ 3) * (1 + 1.1 * math.sin(math.pi * e)))
-			local size = Vector3.new(l.size.X * thin, l.size.Y * long, l.size.Z * thin)
-			local way = to - l.cf.Position
-			local dir = if way.Magnitude > 0.05 then way.Unit else Vector3.yAxis
-			local side = dir:Cross(if math.abs(dir.Y) > 0.9 then Vector3.xAxis else Vector3.yAxis).Unit
-			local a = l.spin + e * 9
-			local off = (side * math.cos(a) + dir:Cross(side) * math.sin(a)) * 0.55 * math.sin(math.pi * e) * (1 - e)
-			local aim = CFrame.fromMatrix(Vector3.zero, side, dir) * CFrame.Angles(0, e * 7, 0)
-			l.p.CFrame = l.cf.Rotation:Lerp(aim, math.min(1, e * 2.2)) + l.cf.Position + way * e + off
-			if l.mesh then l.mesh.Scale = l.scale * Vector3.new(thin, long, thin) else l.p.Size = size end
-			l.p.LocalTransparencyModifier = if u >= 1 then 1 else 0
+			local m, r = l.limb, l.rel
+			l.p.CFrame = m.at * (r.Rotation + r.Position * Vector3.new(m.wide, m.long, m.wide))
+			local function k(axis) return m.wide + (m.long - m.wide) * axis.Y * axis.Y end -- étiré le long du membre, quelle que soit la façon dont la pièce est tournée
+			local by = Vector3.new(k(r.RightVector), k(r.UpVector), k(r.LookVector))
+			if l.mesh then l.mesh.Scale = l.scale * by else l.p.Size = l.size * by end
+			l.p.LocalTransparencyModifier = if m.gone then 1 else 0
 		end
 	end
 	pose(if back then 1 else 0)

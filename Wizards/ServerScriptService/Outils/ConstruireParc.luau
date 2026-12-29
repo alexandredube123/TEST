@@ -12,7 +12,7 @@ local MAT = {
 	platane = { 107611807684024, 106938128181424 }, ecorce = { 80017687282025, 105060918784688 }, ecorce_mort = { 80017687282025, 105060918784688, nil, Color3.fromRGB(196, 200, 204) },
 	bois = { 71287455945241, 130317196071732 }, fonte = { 121850841295088, 137895900207967, 81197166622902 }, rouge = { 104067605050589, 120895895589353, 118341316793182 },
 	pierre = { 99725912423157, 126942157005425 }, ardoise = { 90519678631165, 126678797030625 }, beton = { 83715047286038, 115193460048798 },
-	noir = { 121174457972560, nil, 128918803093494 }, acier = { 109991410697829, nil, 128918803093494 },
+	noir = { 122330091493638, nil, 128918803093494 }, zinc = { 100724583732353, 132330960188313, 111932929038800 }, acier = { 109991410697829, nil, 128918803093494 },
 	acier_peint = { 109991410697829, nil, nil, Color3.fromRGB(150, 164, 150) }, laiton = { 109991410697829, nil, 128918803093494, Color3.fromRGB(236, 190, 104) },
 }
 local MAIN = { Cabine = "rouge", CabinePorte = "rouge", Combine = "noir" } -- la pièce qui porte les autres
@@ -224,5 +224,24 @@ function C.poser()
 	end
 	F.Parent = Q
 	return #F:GetDescendants()
+end
+-- les poubelles des trottoirs : remplace les anciennes, dans la rue et dans le kit
+function C.poubelles()
+	local src, n = kit.Parc["PoubelleRue__zinc"], 0
+	local function swap(old, at, offset)
+		local p = src:Clone()
+		p.Name, p.CFrame = old.Name, at
+		p.CanCollide, p.CanQuery, p.CanTouch, p.CollisionFidelity = old.CanCollide, old.CanQuery, old.CanTouch, old.CollisionFidelity
+		p:SetAttribute("Offset", offset)
+		p.Parent = old.Parent
+		old:Destroy()
+		n += 1
+	end
+	local o = src:GetAttribute("Offset")
+	for _, old in workspace.Quartier.Rue:GetChildren() do
+		if old.Name == "Poubelle" and old:IsA("MeshPart") then swap(old, old.CFrame * CFrame.new(0, -old.Size.Y / 2, 0) * o, nil) end
+	end
+	swap(kit.Poubelle:GetChildren()[1], o, o)
+	return n
 end
 return C

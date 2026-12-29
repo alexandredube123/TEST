@@ -31,7 +31,7 @@ local function colour(idx, other) return (Cfg.M1[idx] and Cfg.M1[idx].color or o
 function Duel.start(first, a, b) -- first : ce joueur est celui dont le terrain monte vers 1 ; a, b : les deux sorts
 	t0, mine, at, show, beat, last = os.clock(), first, 0.5, 0.5, 0, 0
 	local ca, cb = colour(a, Color3.fromRGB(40, 200, 182)), colour(b, Color3.fromRGB(255, 88, 18))
-	ours.BackgroundColor3, theirs.BackgroundColor3 = if first then ca else cb, if first then cb else ca
+	ours.BackgroundColor3, theirs.BackgroundColor3 = if first then ca else cb, (if first then cb else ca):Lerp(Color3.new(), 0.55) -- le sien vif, celui de l'autre sombre : lisible même avec deux sorts pareils
 	gui.Enabled = true
 end
 function Duel.stop() gui.Enabled = false end
