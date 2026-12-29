@@ -25,6 +25,16 @@ local ONE_ARM = { Draw = WAND_ARM, Sheathe = WAND_ARM, Door = { ["Left Arm"] = t
 local STANCES = { Idle = true, IdleFree = true, Combat = true }
 local WALK = { Idle = "Walk", IdleFree = "WalkFree", Combat = "CombatWalk" }
 
+-- le bruit d'un geste, au moment exact où il arrive (secondes) : entendu par tout le monde autour
+local NOISE = {
+	M1_1 = { { 0.03, "Swing" } }, M1_2 = { { 0.03, "Swing" } }, M1_3 = { { 0.03, "Swing" } }, M1_4 = { { 0.05, "Swing" } },
+	CastDisarm = { { 0.08, "Swing" } }, CastCrucio = { { 0.1, "Swing" } }, CastSectum = { { 0.1, "Swing" }, { 0.32, "Swing" } },
+	Parry = { { 0, "Swing" } }, Parry2 = { { 0, "Swing" } },
+	Draw = { { 0.02, "Draw", true } }, Sheathe = { { 0.18, "Sheathe", true } },
+	BookOpen = { { 0.24, "Draw", true }, { 0.66, "BookOpen", true }, { 0.95, "Page" } }, BookClose = { { 0.04, "BookClose", true }, { 0.5, "Sheathe", true } },
+	SmokeIn = { { 0, "SmokeIn", true } },
+}
+
 ---------------------------------------------------------------- outils
 local function sample(clip, joint, time)
 	local track = clip.Tracks[joint]
@@ -228,7 +238,18 @@ local function step(rig, dt)
 	elseif not action and rig.last ~= 0 then
 		fade = if rig.lastName == "Slide" then 0.34 elseif PLANTED[rig.lastName] then 0.26 else 0.32
 	end
+	if action and action.serial ~= rig.last then
+		rig.noise = 1
+		-- un geste repris en cours de route ne rejoue pas ses bruits déjà passés
+		while NOISE[current] and NOISE[current][rig.noise] and NOISE[current][rig.noise][1] < action.time - 0.15 do rig.noise += 1 end
+	end
 	rig.last, rig.lastName = action and action.serial or 0, current
+	local noises = NOISE[current]
+	local noise = noises and noises[rig.noise]
+	if noise and action.time >= noise[1] then
+		rig.noise += 1
+		if noise[3] then Son.Cue(noise[2], root) else Son.Play(noise[2], root) end
+	end
 
 	-- mouvement, dans le repère du personnage
 	local velocity = root.CFrame:VectorToObjectSpace(root.AssemblyLinearVelocity)

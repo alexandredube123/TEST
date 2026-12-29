@@ -9,6 +9,7 @@ local PromptService = game:GetService("ProximityPromptService")
 local RS = game:GetService("ReplicatedStorage")
 local WZ = RS:WaitForChild("WZ")
 local Cfg = require(WZ:WaitForChild("Config"))
+local Son = require(WZ:WaitForChild("Son"))
 local Pick = WZ:WaitForChild("WandPick")
 local Inputs = RS:WaitForChild("Inputs")
 local player = Players.LocalPlayer
@@ -166,7 +167,12 @@ bTake = button("Take this wand", 304, 260, function()
 	if not open or chosen == mine() then return end
 	Pick:FireServer(chosen)
 end)
-player:GetAttributeChangedSignal("Wand"):Connect(function() if open then refresh() end end)
+player:GetAttributeChangedSignal("Wand"):Connect(function()
+	if not open then return end
+	refresh()
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if root then Son.Cue("WandBond", root) end -- la baguette choisit son sorcier
+end)
 player.CharacterAdded:Connect(function() setOpen(false) end)
 refresh()
 

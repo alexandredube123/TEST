@@ -1,6 +1,7 @@
 -- Visuel des sorts (client). Tout est recyclé : aucune création d'instance pendant le combat.
 -- Pour changer une image : modifie TEX, rien d'autre.
 local Cfg = require(script.Parent.Config)
+local Son = require(script.Parent:WaitForChild("Son"))
 local TweenService = game:GetService("TweenService")
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
@@ -160,9 +161,13 @@ local function release(key)
 	end)
 end
 
+-- le son du départ de chaque sort
+local VOICE = { "Bolt1", "Bolt2", "Bolt3", "Bolt4", Disarm = "Exarmo", Crucio = "Crucio", Sectum = "Sectumsempra" }
+local NOISE = { Hit = { "Hit", 1 }, Cut = { "HeavyHit", 0.9 }, Wall = { "Hit", 0.55, 1.25 }, Gash = { "Hit", 0.6, 1.1 }, Parry = { "Parry", 1 }, Disarm = { "Disarm", 1 } }
 function M.shot(key, idx, pos, dir, speed, char, mine, parried, n)
 	if live[key] then release(key) end
 	local m = Cfg.M1[idx]
+	if not parried and (n or 1) == 1 then Son.Cue(VOICE[idx] or "Bolt1", pos) end
 	if m.blade then
 		local v = table.remove(blades) or newBlade()
 		local tilt = math.rad(m.blade.tilt[n or 1] or 0)
@@ -244,11 +249,15 @@ function M.hold(caster, victim)
 	tint(l, Color3.fromRGB(190, 8, 30))
 	for _, b in l.beams do b.Enabled = true end
 	links[caster] = l
+	local torso = victim:FindFirstChild("Torso")
+	l.hum = torso and Son.Hold("CrucioHold", torso)
 end
 function M.unhold(caster)
 	local l = links[caster]
 	if not l then return end
 	links[caster] = nil
+	if l.hum then l.hum() end
+	l.hum = nil
 	for _, b in l.beams do b.Enabled = false end
 	table.insert(spare, l)
 end
@@ -638,6 +647,8 @@ for i = 1, 12 do
 end
 function M.impact(pos, normal, kind, color)
 	local k = KIND[kind]
+	local noise = NOISE[kind]
+	if noise then Son.Cue(noise[1], pos, noise[2], noise[3]) end
 	local c = k.c or color or COLOR.own
 	local hot = CS(c:Lerp(WHITE, 0.12))
 	hi = hi % #hits + 1

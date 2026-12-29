@@ -5,7 +5,9 @@ local Art = require(script.Parent:WaitForChild("Art"))
 local Cfg = require(script.Parent:WaitForChild("Config"))
 local CREAM = Color3.fromRGB(222, 211, 186)
 local FONT = Font.fromEnum(Enum.Font.SpecialElite)
-local W, SLOT, SLOTS = 400, 76, 5 -- quatre sorts, puis le critique un peu à part
+local W, SLOT = 400, 76
+local CRIT = Cfg.Later.Critical
+local SLOTS = if CRIT then 5 else 4 -- quatre sorts (et le critique un peu à part quand il est allumé)
 local function spellOf(i) return if i == 5 then "Critical" else Cfg.Slots[i] end
 
 local function new(class, props, parent)
@@ -39,18 +41,18 @@ function Hud.start(who)
 	local slots = {}
 	for i = 1, SLOTS do
 		local known = spellOf(i)
-		local s = Art.image(if known then "slot" else "slot_locked", SLOT, { Position = UDim2.new(0.5, (i - (SLOTS + 1) / 2) * (SLOT + 6) - SLOT / 2 + (if i == 5 then 9 else -9), 0, 2) }, box)
+		local s = Art.image(if known then "slot" else "slot_locked", SLOT, { Position = UDim2.new(0.5, (i - (SLOTS + 1) / 2) * (SLOT + 6) - SLOT / 2 + (if not CRIT then 0 elseif i == 5 then 9 else -9), 0, 2) }, box)
 		if not known then s.ImageColor3 = Color3.fromRGB(150, 150, 150) end
 		local on = Art.image("slot_on", SLOT, { Visible = false }, s)
 		new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.905), Size = UDim2.fromOffset(20, 14), BackgroundTransparency = 1, FontFace = FONT, Text = if i == 5 then "R" else tostring(i), TextSize = 13, TextColor3 = CREAM, TextTransparency = if known then 0 else 0.5, ZIndex = 4 }, s)
-		local name = new("TextLabel", { Position = UDim2.fromScale(0.1, 0.1), Size = UDim2.fromScale(0.8, 0.72), BackgroundTransparency = 1, FontFace = FONT, Text = "", TextSize = 14, TextColor3 = CREAM, ZIndex = 4 }, s)
-		local shade = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0.13, 0.83), Size = UDim2.fromScale(0.74, 0), BackgroundColor3 = Color3.fromRGB(8, 11, 13), BackgroundTransparency = 0.35, BorderSizePixel = 0, ZIndex = 3 }, s)
+		local name = new("TextLabel", { Position = UDim2.fromScale(0.15, 0.1), Size = UDim2.fromScale(0.7, 0.72), BackgroundTransparency = 1, FontFace = FONT, Text = "", TextSize = 14, TextColor3 = CREAM, ZIndex = 4 }, s)
+				local shade = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0.13, 0.83), Size = UDim2.fromScale(0.74, 0), BackgroundColor3 = Color3.fromRGB(8, 11, 13), BackgroundTransparency = 0.35, BorderSizePixel = 0, ZIndex = 3 }, s)
 		slots[i] = { on = on, name = name, shade = shade, cool = 0, lit = 0 }
 	end
 
 	RunService.RenderStepped:Connect(function(dt)
 		local cam = workspace.CurrentCamera
-		scale.Scale = math.clamp(cam.ViewportSize.Y / 1080, 0.55, 1.6)
+		scale.Scale = math.clamp(cam.ViewportSize.Y / 1080, 0.8, 1.6)
 		box.Visible = not Players.LocalPlayer:GetAttribute("Reading") -- rien derrière le grimoire ouvert
 		local me = who()
 		if not me or not me.char.Parent then return end
@@ -77,7 +79,7 @@ function Hud.start(who)
 			s.on.Visible = now < s.lit
 			s.shade.Size = UDim2.fromScale(0.74, 0.7 * left / spell.cooldown)
 			s.name.Text = if left > 0.05 then tostring(math.ceil(left)) else spell.name
-			s.name.TextSize = if left > 0.05 then 24 else math.min(14, math.floor(118 / #spell.name)) -- les noms longs tiennent dans la case
+			s.name.TextSize = if left > 0.05 then 24 else math.min(14, math.floor(100 / #spell.name)) -- les noms longs tiennent dans la case
 			s.name.TextTransparency = if left <= 0.05 and m * most < spell.mana then 0.55 else 0
 		end
 	end)

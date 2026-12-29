@@ -89,6 +89,9 @@ local TINT = { -- couleur de la fumée au moment où elle quitte le tissu : { ha
 	Jumper = { Color3.fromRGB(150, 112, 62), Color3.fromRGB(64, 48, 38) },
 	Hoodie = { Color3.fromRGB(112, 112, 114), Color3.fromRGB(74, 92, 108) },
 	Argyle = { Color3.fromRGB(62, 62, 84), Color3.fromRGB(140, 126, 98) },
+	Punk = { Color3.fromRGB(46, 45, 43), Color3.fromRGB(112, 30, 34) },
+	Cardigan = { Color3.fromRGB(110, 76, 106), Color3.fromRGB(150, 114, 72) },
+	Fairisle = { Color3.fromRGB(186, 172, 140), Color3.fromRGB(78, 104, 128) },
 }
 local COAT = { Corduroy = Color3.fromRGB(104, 66, 40), Jean = Color3.fromRGB(78, 102, 128) }
 
@@ -284,6 +287,17 @@ local function evaporate(c)
 	end
 end
 
+local Son = require(script.Parent:WaitForChild("Son"))
+-- sous forme de fumée, les bruits de Roblox (pas, saut, chute, réception) sont coupés, pour lui et pour les autres
+local mute = new("SoundGroup", { Name = "SmokeMute", Volume = 0 }, game:GetService("SoundService"))
+local BODY = { Running = true, Jumping = true, Landing = true, FreeFalling = true, Climbing = true, GettingUp = true, Splash = true, Swimming = true }
+local function hush(char, on)
+	local root = char:FindFirstChild("HumanoidRootPart")
+	for _, x in root and root:GetChildren() or {} do
+		if x:IsA("Sound") and BODY[x.Name] then x.SoundGroup = if on then mute else nil end
+	end
+end
+
 local Fumee = {}
 local function update(char)
 	local mine = char == Players.LocalPlayer.Character
@@ -298,14 +312,18 @@ local function update(char)
 		end
 		c = build(char)
 		c.on = true
+		hush(char, true)
 		c.core.CFrame = root.CFrame
 		begin(c, false)
 		evaporate(c)
 	elseif c and c.on and not on then
 		c.on = false
 		c.off = os.clock()
+		task.delay(0.35, function() if not c.on then hush(char, false) end end) -- la réception du retour est celle de Corps
 		-- la fumée se referme et le corps réapparaît, noir d'abord, puis avec ses couleurs
 		if char.Parent then
+			local root = char:FindFirstChild("HumanoidRootPart")
+			if root then Son.Cue("SmokeOut", root) end
 			begin(c, true)
 			evaporate(c)
 		end

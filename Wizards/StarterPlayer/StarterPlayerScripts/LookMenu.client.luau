@@ -184,6 +184,7 @@ local function show(t)
 			thumb(cell(grid, t.key, i), t.key, i, t.near)
 		end
 	end
+	grid.Size = UDim2.new(1, 0, 1, if t.colour then -110 else 0) -- sans couleurs à choisir, la liste prend toute la hauteur
 	if t.colour and #items > 0 then
 		for i, c in Looks.Lists[t.colour] do cell(colours, t.colour, i, c) end
 	end

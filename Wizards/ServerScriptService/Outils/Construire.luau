@@ -124,7 +124,25 @@ function C.poser()
 		p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
 		p.Parent = K
 	end
+	-- une plaque triangulaire = deux coins. a, b, c : la face du dessus
+	local function slab(a, b, c, thick, name, mat)
+		local ab, ac, bc = b - a, c - a, c - b
+		local abd, acd, bcd = ab:Dot(ab), ac:Dot(ac), bc:Dot(bc)
+		if abd > acd and abd > bcd then c, a = a, c elseif acd > bcd and acd > abd then a, b = b, a end
+		ab, ac, bc = b - a, c - a, c - b
+		local right = ac:Cross(ab).Unit
+		local up, back = bc:Cross(right).Unit, bc.Unit
+		local drop = right * (if right.Y > 0 then -thick / 2 else thick / 2)
+		local h, z1, z2 = math.abs(ab:Dot(up)), math.abs(ab:Dot(back)), math.abs(ac:Dot(back))
+		if z1 > 0.05 then inv("WedgePart", name, CFrame.fromMatrix((a + b) / 2 + drop, right, up, back), Vector3.new(thick, h, z1), mat) end
+		if z2 > 0.05 then inv("WedgePart", name, CFrame.fromMatrix((a + c) / 2 + drop, -right, up, -back), Vector3.new(thick, h, z2), mat) end
+	end
+	local base = AT.Position
 	for _, c in P.col do
+		if c[1] == "T" then -- un pan de toit, exactement celui qu'on voit
+			slab(base + Vector3.new(c[2], c[3], c[4]), base + Vector3.new(c[5], c[6], c[7]), base + Vector3.new(c[8], c[9], c[10]), 0.8, "Toit", Enum.Material.Slate)
+			continue
+		end
 		local cf = AT * CFrame.new(c[2], c[3], c[4]) * CFrame.Angles(0, rad(c[8]), 0)
 		local size = Vector3.new(c[5], c[6], c[7])
 		if c[1] == "W" then inv("WedgePart", "Toit", cf, size, Enum.Material.Slate)

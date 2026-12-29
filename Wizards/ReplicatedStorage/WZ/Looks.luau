@@ -54,6 +54,9 @@ L.Lists = {
 		{ name = "Side part", mesh = "Sidepart" },
 		{ name = "Curly", mesh = "Curly" },
 		{ name = "Layered", mesh = "Layered" },
+		{ name = "Feathered", mesh = "Feathered" },
+		{ name = "Long straight", mesh = "Straight" },
+		{ name = "Half up", mesh = "Halfup" },
 	},
 	-- tenues : un dossier de WZ.Outfits. Dessins 2D posés à plat sur chaque face du membre, sans volume.
 	-- Roblox réduit les chemises classiques à 64 pixels par stud ; ici il y en a 256
@@ -61,6 +64,9 @@ L.Lists = {
 		{ name = "Knit jumper", model = "Jumper" },
 		{ name = "Grey hoodie", model = "Hoodie" },
 		{ name = "Argyle", model = "Argyle" },
+		{ name = "Punk tartan", model = "Punk" },
+		{ name = "Mohair cardigan", model = "Cardigan" },
+		{ name = "Fair Isle", model = "Fairisle" },
 	},
 	-- manteaux : un dossier de WZ.Coats, en volume, portés par-dessus la tenue
 	Coat = {

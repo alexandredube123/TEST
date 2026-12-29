@@ -23,8 +23,8 @@ local C = {
 		M1_3 = id(81668263573823),
 		M1_4 = id(86913135897670),
 		-- parade : Parry chasse le sort à droite, Parry2 à gauche
-		Parry = id(77757668178761),
-		Parry2 = id(111873017185517),
+		Parry = id(131228080687471),
+		Parry2 = id(105863091203422),
 		-- touché (épaule droite ou gauche en arrière), et son propre sort paré
 		Hit = id(139631834141173),
 		Hit2 = id(73852908464166),
@@ -57,10 +57,10 @@ local C = {
 		DodgeR = id(123340534536766),
 		DodgeB = id(138647214241359),
 		DodgeF = id(140244839779765),
-		Roll = id(89984651867681),
-		RollB = id(77995445579935),
-		RollL = id(111991081023955),
-		RollR = id(96715340683977),
+		Roll = id(120203721973419),
+		RollB = id(137780787729026),
+		RollL = id(90008245413288),
+		RollR = id(108448614770628),
 	},
 
 	-- cast = moment où le sort part, len = durée avant le M1 suivant (secondes)
@@ -160,7 +160,9 @@ local C = {
 	DefaultWand = "StandardIssue",
 	WandC0 = CFrame.new(0, -0.9, -0.13) * CFrame.Angles(-math.pi / 2, 0, 0),
 }
-C.Spells.Critical = { name = "Critical", anim = "Critical", cast = 0.6, len = 1.2, dmg = 18, speed = 165, radius = 0.95, size = 1.2, mana = 0, cooldown = 9, knock = 58, stun = "Heavy", punish = 1.5, quick = 1.6, color = Color3.fromRGB(214, 226, 255) }
+-- mis de côté pour plus tard : tout le code est là, il suffit de remettre true (et le mannequin Dummy_Duelist rangé dans ServerStorage.Plus_tard)
+C.Later = { Clash = false, Critical = false }
+if C.Later.Critical then C.Spells.Critical = { name = "Critical", anim = "Critical", cast = 0.6, len = 1.2, dmg = 18, speed = 165, radius = 0.95, size = 1.2, mana = 0, cooldown = 9, knock = 58, stun = "Heavy", punish = 1.5, quick = 1.6, color = Color3.fromRGB(214, 226, 255) } end
 -- un sort s'utilise comme un M1 partout : Cfg.M1[1] ou Cfg.M1.Disarm
 setmetatable(C.M1, { __index = C.Spells })
 return C

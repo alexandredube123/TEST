@@ -209,9 +209,9 @@ for i = 1, #Cfg.Slots do
 	key.Pressed:Connect(function() cast(i) end)
 	key.Released:Connect(function() letGo(i) end)
 end
-ctx:WaitForChild("Critical").Pressed:Connect(function()
+if Cfg.Later.Critical then ctx:WaitForChild("Critical").Pressed:Connect(function()
 	if not UIS:GetFocusedTextBox() then cast(nil, "Critical") end
-end)
+end) end
 UIS.WindowFocusReleased:Connect(function()
 	if me and me.held then letGo(me.held) end
 end)

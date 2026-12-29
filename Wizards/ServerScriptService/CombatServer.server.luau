@@ -471,7 +471,7 @@ RunService.PreSimulation:Connect(function(dt)
 		if s.bleed then stepWound(s, now, dt) end
 	end
 	for _, c in clashes do stepClash(c, now) end
-	if #shots > 1 then meet(dt, now) end
+	if Cfg.Later.Clash and #shots > 1 then meet(dt, now) end
 	for i = #shots, 1, -1 do
 		local p = shots[i]
 		if not p then continue end
