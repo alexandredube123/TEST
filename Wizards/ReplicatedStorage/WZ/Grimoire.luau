@@ -140,6 +140,7 @@ for i, t in { { "Spells", spells, 1129, 119 }, { "Codex", codex, 1135, 187 }, { 
 	TABS[i] = { b = b, draw = t[2], mark = pull }
 end
 
+Art.guard(gui)
 local Grimoire = {}
 local function fit()
 	local vp = workspace.CurrentCamera.ViewportSize

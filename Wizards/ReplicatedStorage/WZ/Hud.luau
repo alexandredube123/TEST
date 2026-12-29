@@ -30,7 +30,7 @@ function Hud.start(who)
 	-- bords de l'écran : encre noire quand il souffre, brume pâle quand il n'a presque plus de vie
 	local pain = Art.piece("hurt_dark", 1, { Name = "Pain", Size = UDim2.fromScale(1, 1), ResampleMode = Enum.ResamplerMode.Pixelated, ImageTransparency = 1 }, gui)
 	local weak = Art.piece("hurt_light", 1, { Name = "Weak", Size = UDim2.fromScale(1, 1), ResampleMode = Enum.ResamplerMode.Pixelated, ImageTransparency = 1, ImageColor3 = Color3.fromRGB(214, 150, 140) }, gui)
-	local box = new("Frame", { Name = "Box", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(W, 160), BackgroundTransparency = 1 }, gui)
+	local box = new("Frame", { Name = "Box", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(W, 164), BackgroundTransparency = 1 }, gui)
 	local scale = new("UIScale", {}, box)
 
 	-- fond d'ardoise, la vie perdue (os) qui descend en retard, la barre, puis le cadre par-dessus
@@ -43,8 +43,8 @@ function Hud.start(who)
 		Art.piece("bar", W, { Size = UDim2.fromScale(1, 1), SliceScale = size, ZIndex = 4 }, f)
 		return { now = 1, late = 1, wait = 0, fill = fill, lost = late }
 	end
-	local mana = bar("Mana", 0, 20, Color3.fromRGB(72, 114, 125), false, 4, 0.33)
-	local hp = bar("Health", -22, 28, Color3.fromRGB(136, 45, 44), true, 5, 0.45)
+	local mana = bar("Mana", 0, 24, Color3.fromRGB(72, 114, 125), false, 4, 0.33)
+	local hp = bar("Health", -26, 28, Color3.fromRGB(136, 45, 44), true, 4, 0.33)
 
 	local slots = {}
 	local left = -(SLOTS * (SLOT + 6) + 62) / 2 -- les sorts, puis la fumée, centrés ensemble
@@ -58,18 +58,20 @@ function Hud.start(who)
 		local s = new("Frame", { Name = "Spell" .. i, Position = UDim2.new(0.5, left + (i - 1) * (SLOT + 6), 0, 18), Size = UDim2.fromOffset(SLOT, SLOT), BackgroundTransparency = 1 }, box)
 		key(s, if i == 5 then "R" else tostring(i), not known)
 		if not known then
-			Art.piece("locked", SLOT, { Size = UDim2.fromScale(1, 1), ImageColor3 = Color3.fromRGB(170, 170, 170) }, s)
+			Art.skin(s, "frame_cool", 0.34)
+			Art.piece("x", 46, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ImageTransparency = 0.45 }, s)
 			slots[i] = {}
 			continue
 		end
-		local set = Art.skin(s, "frame", 0.5)
+		local set = Art.skin(s, "frame", 0.34)
 		local shade = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 6, 1, -6), Size = UDim2.new(1, -12, 0, 0), BackgroundColor3 = Color3.fromRGB(72, 114, 125), BackgroundTransparency = 0.7, BorderSizePixel = 0, ZIndex = 2 }, s)
-		local name = new("TextLabel", { Position = UDim2.fromOffset(4, 6), Size = UDim2.new(1, -8, 1, -18), BackgroundTransparency = 1, FontFace = FONT, Text = "", TextSize = 14, TextColor3 = CREAM, ZIndex = 4 }, s)
-		slots[i] = { set = set, name = name, shade = shade, cool = 0, lit = 0 }
+		local name = new("TextLabel", { Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 1, -18), BackgroundTransparency = 1, FontFace = FONT, Text = "", TextSize = 14, TextScaled = true, TextColor3 = CREAM, ZIndex = 4 }, s)
+		local cap = new("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 6 }, name)
+		slots[i] = { set = set, name = name, cap = cap, shade = shade, cool = 0, lit = 0 }
 	end
 	-- la fumée (E)
-	local puff = Art.piece("round", 58, { Name = "Smoke", Position = UDim2.new(0.5, left + SLOTS * (SLOT + 6) + 4, 0, 27) }, box)
-	local ghost = Art.piece("st_smoke", 42, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), ImageColor3 = CREAM, ZIndex = 2 }, puff)
+	local puff = Art.piece("round", 68, { Name = "Smoke", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, left + SLOTS * (SLOT + 6) + 34, 0, 54) }, box)
+	local ghost = Art.piece("st_smoke", 46, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), ImageColor3 = CREAM, ZIndex = 2 }, puff)
 	key(puff, "E")
 	-- états
 	local row = new("Frame", { Name = "States", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.fromOffset(W, 46), BackgroundTransparency = 1 }, box)
@@ -82,6 +84,7 @@ function Hud.start(who)
 		marks[i] = f
 	end
 
+	Art.guard(gui)
 	RunService.RenderStepped:Connect(function(dt)
 		local cam = workspace.CurrentCamera
 		scale.Scale = math.clamp(cam.ViewportSize.Y / 1080, 0.8, 1.6)
@@ -111,8 +114,8 @@ function Hud.start(who)
 			local poor = m * most < spell.mana
 			s.set(if now < s.lit then "frame_on" elseif wait > 0.05 then "frame_cool" elseif poor then "frame_dim" else "frame")
 			s.shade.Size = UDim2.new(1, -12, (1 - 12 / SLOT) * wait / spell.cooldown, 0)
-			s.name.Text = if wait > 0.05 then tostring(math.ceil(wait)) else spell.name
-			s.name.TextSize = if wait > 0.05 then 24 else math.min(14, math.floor(106 / #spell.name)) -- les noms longs tiennent dans la case
+			s.name.Text = if wait > 0.05 then tostring(math.ceil(wait)) elseif #spell.name > 9 then spell.name:sub(1, #spell.name // 2) .. "-\n" .. spell.name:sub(#spell.name // 2 + 1) else spell.name -- un nom long passe sur deux lignes
+			s.cap.MaxTextSize = if wait > 0.05 then 26 else 15 -- un nom long rétrécit pour rester dans sa case
 			s.name.TextTransparency = if wait <= 0.05 and poor then 0.5 else 0
 		end
 		local flying = me.char:GetAttribute("SmokeLocal")

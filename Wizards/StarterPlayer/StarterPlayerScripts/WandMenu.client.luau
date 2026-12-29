@@ -44,6 +44,7 @@ local cover = new("TextButton", { Name = "Cover", Size = UDim2.fromScale(1, 1), 
 local panel = new("Frame", { Name = "Panel", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.95, 0.5), Size = UDim2.fromOffset(W, H), BorderSizePixel = 0, Active = true }, cover)
 local scale, scale2 = new("UIScale", {}, panel), new("UIScale", {}, ask)
 Art.skin(panel, "frame")
+Art.guard(gui)
 text(panel, "Wands", 40, CREAM, { Position = UDim2.fromOffset(40, 30), Size = UDim2.fromOffset(400, 44) })
 new("Frame", { Position = UDim2.fromOffset(40, 84), Size = UDim2.new(1, -80, 0, 2), BackgroundColor3 = IRON, BorderSizePixel = 0 }, panel)
 -- ce que dit le marchand : une boîte de dialogue sous lui
@@ -96,11 +97,11 @@ end
 for i, w in Cfg.Wands do
 	local b = new("TextButton", { Name = w.id, Position = UDim2.fromOffset(36, 102 + (i - 1) * 94), Size = UDim2.new(1, -72, 0, 88), BorderSizePixel = 0, Text = "", AutoButtonColor = false }, panel)
 	local set = Art.skin(b, "frame_dim", 0.7)
-	Art.piece("wand_" .. w.id, 232, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 26, 0.5, 0) }, b)
+	Art.piece("wand_" .. w.id .. "_s", 232, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 26, 0.5, 0) }, b)
 	new("Frame", { Position = UDim2.new(0, 276, 0, 20), Size = UDim2.new(0, 2, 1, -40), BackgroundColor3 = IRON, BackgroundTransparency = 0.4, BorderSizePixel = 0 }, b)
 	local name = text(b, w.name, 21, DIM, { Position = UDim2.fromOffset(294, 0), Size = UDim2.new(1, -350, 1, 0), TextYAlignment = Enum.TextYAlignment.Center })
 	-- le cachet de cire : celle que tu portes
-	local seal = Art.piece("seal", 36, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -20, 0.5, 0), Visible = false }, b)
+	local seal = Art.piece("seal", 33, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -20, 0.5, 0), Visible = false }, b)
 	table.insert(cells, { id = w.id, w = w, set = set, name = name, seal = seal })
 	local function over() if chosen ~= w.id then set("frame_blue") end end
 	local function out() if chosen ~= w.id then set("frame_dim") end end

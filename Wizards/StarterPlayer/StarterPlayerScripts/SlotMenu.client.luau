@@ -42,6 +42,7 @@ local gui = new("ScreenGui", { Name = "SlotMenu", ResetOnSpawn = false, IgnoreGu
 local shade = new("TextButton", { Name = "Shade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(10, 11, 14), BackgroundTransparency = 0.42, BorderSizePixel = 0, Text = "", AutoButtonColor = false, Modal = true, Selectable = false }, gui)
 local stage = new("Frame", { Name = "Stage", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(1320, 860), BackgroundTransparency = 1 }, shade)
 local scale = new("UIScale", {}, stage)
+Art.guard(gui)
 local black = new("Frame", { Name = "Black", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(), BorderSizePixel = 0, ZIndex = 10 }, gui)
 local function fade(to, t)
 	local w = TweenService:Create(black, TweenInfo.new(t or 0.3), { BackgroundTransparency = to })
@@ -176,12 +177,14 @@ function showSlots(list)
 			end)
 		else
 			local b = new("TextButton", { Name = "New", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(20, 27, 34), BackgroundTransparency = 0.2, BorderSizePixel = 0, Text = "", AutoButtonColor = false }, card)
-			local dash = Art.piece("empty_card", 1, { Size = UDim2.new(1, 0, 1, 0), ImageColor3 = DIM, ResampleMode = Enum.ResamplerMode.Pixelated }, b)
+			local paint = Art.dashed(b, W, 590, scale.Scale)
+			paint(DIM)
 			local plus = Art.piece("plus", 72, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -30), ImageColor3 = DIM, ZIndex = 2 }, b)
 			local l = text(b, "New wizard", 24, DIM, { Position = UDim2.new(0, 0, 0.5, 26), ZIndex = 2 })
 			local function lit(on)
 				local c = if on then Color3.new(1, 1, 1) else DIM
-				l.TextColor3, dash.ImageColor3, plus.ImageColor3 = if on then CREAM else DIM, c, c
+				l.TextColor3, plus.ImageColor3 = if on then CREAM else DIM, c
+				paint(c)
 			end
 			b.MouseEnter:Connect(function() lit(true) end) b.MouseLeave:Connect(function() lit(false) end)
 			b.SelectionGained:Connect(function() lit(true) end) b.SelectionLost:Connect(function() lit(false) end)
@@ -207,7 +210,7 @@ function showNew(slot, r, list)
 	text(left, "Family", 24, DIM)
 	local window = new("Frame", { Name = "Reel", Position = UDim2.fromOffset(0, 60), Size = UDim2.new(1, 0, 0, 200), BackgroundTransparency = 1, ClipsDescendants = true }, left)
 	Art.piece("reel", 410, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(205, 160), ZIndex = 0 }, left)
-	local crest = Art.piece("fam_common", 330, { Name = "Crest", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(205, 160), ZIndex = 0, Visible = false }, left) -- la plaque de la famille, plus riche si elle est rare
+	local crest = Art.piece("fam_common", 310, { Name = "Crest", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(205, 160), ZIndex = 0, Visible = false }, left) -- la plaque de la famille, plus riche si elle est rare
 	local reel = new("Frame", { Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1 }, window)
 	local rarity = text(left, "", 22, DIM, { Position = UDim2.fromOffset(0, 270) })
 	local lines = new("Frame", { Position = UDim2.fromOffset(0, 312), Size = UDim2.new(1, 0, 0, 90), BackgroundTransparency = 1 }, left)
@@ -255,7 +258,7 @@ function showNew(slot, r, list)
 	end
 	for i, sex in { "Male", "Female" } do
 		local b = new("TextButton", { Name = sex, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, (i - 1.5) * 170, 0, 0), Size = UDim2.fromOffset(150, 40), BackgroundTransparency = 1, AutoButtonColor = false, FontFace = FONT, Text = sex, TextSize = 26, TextColor3 = DIM }, right)
-		tabs[sex] = { b = b, line = Art.piece("brackets", 1, { Size = UDim2.fromScale(1, 1), SliceScale = 0.4, Visible = false }, b) }
+		tabs[sex] = { b = b, line = Art.piece("brackets", 1, { Size = UDim2.fromScale(1, 1), SliceScale = 0.6, Visible = false }, b) }
 		b.Activated:Connect(function() names(sex) end)
 	end
 	names("Male")

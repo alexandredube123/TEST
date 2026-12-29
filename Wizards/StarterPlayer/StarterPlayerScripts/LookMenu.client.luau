@@ -57,6 +57,7 @@ local W, H = 560, 860
 local panel = new("Frame", { Name = "Panel", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0.05, 0, 0.5, 0), Size = UDim2.fromOffset(W, H), BackgroundColor3 = INK, BorderSizePixel = 0, Active = true, ZIndex = 2 }, gui)
 local scale = new("UIScale", {}, panel)
 Art.skin(panel, "frame")
+Art.guard(gui)
 text(panel, "Appearance", 40, CREAM, { Position = UDim2.fromOffset(40, 32), Size = UDim2.fromOffset(400, 44) })
 new("Frame", { Position = UDim2.fromOffset(36, 88), Size = UDim2.new(1, -72, 0, 2), BackgroundColor3 = IRON, BorderSizePixel = 0 }, panel)
 
@@ -132,7 +133,7 @@ local function cell(parent, key, i, colour)
 	local function set(state)
 		if colour then
 			put(if state == "on" then "swatch_on" else "swatch")
-			skin.SliceScale = if state == "on" then 0.42 else 0.8
+			Art.grain(skin, if state == "on" then 1.3 else 2.4)
 			skin.ImageColor3 = if state == "off" then Color3.fromRGB(190, 190, 190) else Color3.new(1, 1, 1)
 		else
 			put(if state == "on" then "frame_on" elseif state == "over" then "frame_blue" else "frame_dim")
@@ -188,7 +189,7 @@ for i, t in TABS do
 	local b = new("TextButton", { Name = t.key, LayoutOrder = i, Size = UDim2.new(1, 0, 0, 50), BackgroundTransparency = 1, AutoButtonColor = false, Text = "" }, list)
 	local icon = Art.piece("cat_" .. t.key, 34, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 26, 0.5, 0), ImageColor3 = DIM }, b)
 	local word = text(b, t.key, 22, DIM, { Position = UDim2.fromOffset(52, 0), Size = UDim2.new(1, -54, 1, 0) })
-	local line = Art.piece("brackets", 1, { Size = UDim2.new(1, 0, 1, 0), SliceScale = 0.42, Visible = false }, b)
+	local line = Art.piece("brackets", 1, { Size = UDim2.new(1, 0, 1, 0), SliceScale = 0.6, Visible = false }, b)
 	local function tint(c) icon.ImageColor3, word.TextColor3 = c, c end
 	local function on() if tab ~= t then tint(CREAM) end end
 	local function off() if tab ~= t then tint(DIM) end end
