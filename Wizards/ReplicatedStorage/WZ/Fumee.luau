@@ -55,7 +55,7 @@ local function build(char)
 			trail = new("Trail", { Attachment0 = a, Attachment1 = b, FaceCamera = true, Lifetime = TRAIL * (0.6 + (i % 4) * 0.18), MinLength = 0.1, Texture = STRAND, TextureMode = Enum.TextureMode.Stretch, LightEmission = 0, LightInfluence = 0.75, Color = ColorSequence.new(INK, ASH), Transparency = NS({ K(0, 0), K(0.6, 0.2), K(1, 1) }), WidthScale = NS({ K(0, 0.7), K(0.25, 1.1), K(1, 1.5) }), Enabled = false }, core),
 		}
 	end
-	c.wind = new("Sound", { SoundId = "rbxasset://sounds/action_falling.ogg", Looped = true, Volume = 0, PlaybackSpeed = 0.62, RollOffMode = Enum.RollOffMode.InverseTapered, RollOffMinDistance = 12, RollOffMaxDistance = 120 }, core)
+	c.wind = new("Sound", { SoundId = "rbxassetid://687874741", Looped = true, Volume = 0, PlaybackSpeed = 0.9, RollOffMode = Enum.RollOffMode.InverseTapered, RollOffMinDistance = 12, RollOffMaxDistance = 120 }, core)
 	c.wind:Play()
 	clouds[char] = c
 	return c
@@ -287,7 +287,6 @@ local function evaporate(c)
 	end
 end
 
-local Son = require(script.Parent:WaitForChild("Son"))
 -- sous forme de fumée, les bruits de Roblox (pas, saut, chute, réception) sont coupés, pour lui et pour les autres
 local mute = new("SoundGroup", { Name = "SmokeMute", Volume = 0 }, game:GetService("SoundService"))
 local BODY = { Running = true, Jumping = true, Landing = true, FreeFalling = true, Climbing = true, GettingUp = true, Splash = true, Swimming = true }
@@ -322,8 +321,6 @@ local function update(char)
 		task.delay(0.35, function() if not c.on then hush(char, false) end end) -- la réception du retour est celle de Corps
 		-- la fumée se referme et le corps réapparaît, noir d'abord, puis avec ses couleurs
 		if char.Parent then
-			local root = char:FindFirstChild("HumanoidRootPart")
-			if root then Son.Cue("SmokeOut", root) end
 			begin(c, true)
 			evaporate(c)
 		end
@@ -394,8 +391,8 @@ RunService:BindToRenderStep("Smoke", Enum.RenderPriority.Last.Value, function(dt
 		-- plus il va vite, plus il faut de fumée pour garder une queue pleine
 		c.body.Rate = 34 + speed * 1.25
 		c.head.Rate = 70 + speed * 0.9
-		c.wind.Volume = math.min(speed / 90, 1) * 0.55
-		c.wind.PlaybackSpeed = 0.5 + speed / 260
+		c.wind.Volume = 0.12 + math.min(speed / 90, 1) * 0.5
+		c.wind.PlaybackSpeed = 0.85 + speed / 320
 		for _, s in c.strands do
 			-- jamais plus d'un petit angle par image : même quand le jeu rame, le filament reste une courbe et ne fait pas de pointes
 			s.turn = (s.turn or s.phase + c.seed) + math.clamp(s.speed * dt, -0.4, 0.4)

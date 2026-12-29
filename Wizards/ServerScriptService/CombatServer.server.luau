@@ -430,7 +430,7 @@ Combat.OnServerEvent:Connect(function(player, what, a, b, c)
 		if q.n > #casts then s.pending = nil end
 		fire(s, q.idx, a, b.Unit, player.UserId .. ":" .. c, n)
 	elseif what == "Parry" then
-		if parry(s, if a == -1 then -1 else 1, now) then FX:FireAllClients("Sweep", s.char, s.side) end
+		parry(s, if a == -1 then -1 else 1, now)
 	elseif what == "Smoke" then
 		if a == true then
 			if s.stun > now or now - (s.smokeAt or 0) < Cfg.Parkour.Smoke.cooldown - 0.2 then return end

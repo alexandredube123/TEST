@@ -10,6 +10,7 @@ local RS = game:GetService("ReplicatedStorage")
 local WZ = RS:WaitForChild("WZ")
 local Looks = require(WZ:WaitForChild("Looks"))
 local Cfg = require(WZ:WaitForChild("Config"))
+local Art = require(WZ:WaitForChild("Art"))
 local Remote = WZ:WaitForChild("Look")
 local Inputs = RS:WaitForChild("Inputs")
 local player = Players.LocalPlayer
@@ -17,7 +18,7 @@ local player = Players.LocalPlayer
 -- couleurs et police ---------------------------------------------------
 local INK = Color3.fromRGB(20, 20, 22)
 local CELL = Color3.fromRGB(28, 28, 31)
-local IRON = Color3.fromRGB(92, 92, 94)
+local IRON = Art.LINE
 local CREAM = Color3.fromRGB(222, 211, 186)
 local DIM = Color3.fromRGB(140, 134, 122)
 local FONT = Font.fromEnum(Enum.Font.SpecialElite)
@@ -46,16 +47,6 @@ local function text(parent, str, size, colour, props)
 	for k, v in props or {} do t[k] = v end
 	return t
 end
--- une seule ligne fine, avec un tout petit carré dans chaque coin
-local function border(f, colour, notch)
-	local s = new("UIStroke", { Color = colour, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, LineJoinMode = Enum.LineJoinMode.Miter }, f)
-	if notch then
-		for _, p in { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } do
-			new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(p[1], p[2]), Size = UDim2.fromOffset(8, 8), BackgroundColor3 = colour, BorderSizePixel = 0, ZIndex = 3 }, f)
-		end
-	end
-	return s
-end
 
 -- écran ------------------------------------------------------------------
 local gui = new("ScreenGui", { Name = "LookMenu", ResetOnSpawn = false, IgnoreGuiInset = true, Enabled = false, DisplayOrder = 20, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, player:WaitForChild("PlayerGui"))
@@ -65,13 +56,13 @@ local black = new("Frame", { Name = "Black", Size = UDim2.fromScale(1, 1), Backg
 local W, H = 560, 860
 local panel = new("Frame", { Name = "Panel", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0.05, 0, 0.5, 0), Size = UDim2.fromOffset(W, H), BackgroundColor3 = INK, BorderSizePixel = 0, Active = true, ZIndex = 2 }, gui)
 local scale = new("UIScale", {}, panel)
-border(panel, IRON, true)
-text(panel, "Appearance", 40, CREAM, { Position = UDim2.fromOffset(36, 30), Size = UDim2.fromOffset(400, 44) })
+Art.skin(panel, "frame")
+text(panel, "Appearance", 40, CREAM, { Position = UDim2.fromOffset(40, 32), Size = UDim2.fromOffset(400, 44) })
 new("Frame", { Position = UDim2.fromOffset(36, 88), Size = UDim2.new(1, -72, 0, 2), BackgroundColor3 = IRON, BorderSizePixel = 0 }, panel)
 
-local list = new("Frame", { Name = "Tabs", Position = UDim2.fromOffset(36, 112), Size = UDim2.fromOffset(124, 520), BackgroundTransparency = 1 }, panel)
+local list = new("Frame", { Name = "Tabs", Position = UDim2.fromOffset(30, 108), Size = UDim2.fromOffset(148, 620), BackgroundTransparency = 1 }, panel)
 new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, list)
-local body = new("Frame", { Name = "Body", Position = UDim2.fromOffset(176, 112), Size = UDim2.new(1, -212, 1, -240), BackgroundTransparency = 1 }, panel)
+local body = new("Frame", { Name = "Body", Position = UDim2.fromOffset(188, 112), Size = UDim2.new(1, -222, 1, -230), BackgroundTransparency = 1 }, panel)
 local grid = new("ScrollingFrame", { Name = "Grid", Size = UDim2.new(1, 0, 1, -110), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = IRON, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y }, body)
 new("UIPadding", { PaddingTop = UDim.new(0, 3), PaddingLeft = UDim.new(0, 3), PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 3) }, grid)
 local layout = new("UIGridLayout", { CellPadding = UDim2.fromOffset(10, 10), CellSize = UDim2.fromOffset(105, 105), SortOrder = Enum.SortOrder.LayoutOrder }, grid)
@@ -79,18 +70,14 @@ local empty = text(body, "No styles yet.", 22, DIM, { Size = UDim2.new(1, 0, 0, 
 local colours = new("Frame", { Name = "Colours", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 3, 1, 0), Size = UDim2.new(1, -6, 0, 92), BackgroundTransparency = 1 }, body)
 new("UIGridLayout", { CellPadding = UDim2.fromOffset(10, 10), CellSize = UDim2.fromOffset(40, 40), SortOrder = Enum.SortOrder.LayoutOrder }, colours)
 
-local function button(str, x, w)
-	local b = new("TextButton", { Name = str, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, x, 1, -36), Size = UDim2.fromOffset(w, 56), BackgroundColor3 = CELL, BorderSizePixel = 0, AutoButtonColor = false, FontFace = FONT, Text = str, TextSize = 24, TextColor3 = CREAM }, panel)
-	local s = border(b, IRON)
-	local function on() s.Color = CREAM end
-	local function off() s.Color = IRON end
-	b.MouseEnter:Connect(on) b.MouseLeave:Connect(off)
-	b.SelectionGained:Connect(on) b.SelectionLost:Connect(off)
+local function button(str, x, w, paper)
+	local b = new("TextButton", { Name = str, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, x, 1, -36), Size = UDim2.fromOffset(w, 58), BorderSizePixel = 0, AutoButtonColor = false, FontFace = FONT, Text = str, TextSize = 24 }, panel)
+	Art.button(b, paper)
 	return b
 end
 local bRandom = button("Random", 36, 148)
 local bCancel = button("Cancel", 206, 148)
-local bSave = button("Save", 376, 148)
+local bSave = button("Save", 376, 148, true)
 
 -- petite pièce -------------------------------------------------------------
 local ORIGIN = CFrame.new(0, 3000, 0)
@@ -133,27 +120,34 @@ local function pick(key, i)
 	look[key] = i
 	refresh()
 end
-local function hover(b, s, selected)
-	local function on() if not selected() then s.Color = DIM end end
-	local function off() if not selected() then s.Color = IRON end end
+local function hover(b, set, selected)
+	local function on() if not selected() then set("over") end end
+	local function off() if not selected() then set("off") end end
 	b.MouseEnter:Connect(on) b.MouseLeave:Connect(off)
 	b.SelectionGained:Connect(on) b.SelectionLost:Connect(off)
 end
 local function cell(parent, key, i, colour)
-	local b = new("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = colour or CELL, BorderSizePixel = 0, LayoutOrder = i }, parent)
-	local s = border(b, IRON)
+	local b = new("TextButton", { Text = "", AutoButtonColor = false, BorderSizePixel = 0, LayoutOrder = i }, parent)
+	local put, skin = Art.skin(b, if colour then "swatch" else "frame", if colour then 0.8 else 0.6)
+	local function set(state)
+		if colour then
+			put(if state == "on" then "swatch_on" else "swatch")
+			skin.SliceScale = if state == "on" then 0.42 else 0.8
+			skin.ImageColor3 = if state == "off" then Color3.fromRGB(190, 190, 190) else Color3.new(1, 1, 1)
+		else
+			put(if state == "on" then "frame_on" elseif state == "over" then "frame_blue" else "frame_dim")
+		end
+	end
+	if colour then new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -16, 1, -16), BackgroundColor3 = colour, BorderSizePixel = 0 }, b) end
 	local function sel() return look[key] == i end
-	hover(b, s, sel)
+	hover(b, set, sel)
 	b.Activated:Connect(function() pick(key, i) end)
-	table.insert(cells, { key = key, i = i, mark = function(on)
-		s.Color = if on then CREAM else IRON
-		s.Thickness = if on then 3 else 2
-	end })
+	table.insert(cells, { key = key, i = i, mark = function(on) set(if on then "on" else "off") end })
 	return b
 end
 -- vignette : le mannequin habillé avec ce choix, cadré sur la bonne partie
 local function thumb(b, key, i, near)
-	local view = new("ViewportFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Ambient = Color3.fromRGB(150, 146, 140), LightColor = Color3.fromRGB(255, 236, 208), LightDirection = Vector3.new(-1, -1, 1.4) }, b)
+	local view = new("ViewportFrame", { Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 1, -12), BackgroundTransparency = 1, Ambient = Color3.fromRGB(150, 146, 140), LightColor = Color3.fromRGB(255, 236, 208), LightDirection = Vector3.new(-1, -1, 1.4) }, b)
 	local world = new("WorldModel", {}, view)
 	local d = WZ.Mannequin:Clone()
 	d:PivotTo(CFrame.new())
@@ -176,7 +170,7 @@ local function show(t)
 	local items = Looks.Lists[t.key]
 	empty.Visible = #items == 0
 	local cols = if t.key == "Outfit" or t.key == "Coat" or t.key == "Body" then 2 else 3
-	layout.CellSize = if t.swatches then UDim2.fromOffset(72, 72) elseif cols == 2 then UDim2.fromOffset(162, 230) else UDim2.fromOffset(105, 105)
+	layout.CellSize = if t.swatches then UDim2.fromOffset(72, 72) elseif cols == 2 then UDim2.fromOffset(156, 224) else UDim2.fromOffset(101, 101)
 	for i, item in items do
 		if t.swatches then
 			cell(grid, t.key, i, item)
@@ -191,15 +185,18 @@ local function show(t)
 	refresh()
 end
 for i, t in TABS do
-	local b = new("TextButton", { Name = t.key, LayoutOrder = i, Size = UDim2.new(1, 0, 0, 46), BackgroundTransparency = 1, AutoButtonColor = false, FontFace = FONT, Text = t.key, TextSize = 25, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Left }, list)
-	local line = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -4), Size = UDim2.fromOffset(28, 2), BackgroundColor3 = CREAM, BorderSizePixel = 0, Visible = false }, b)
-	local function on() if tab ~= t then b.TextColor3 = CREAM end end
-	local function off() if tab ~= t then b.TextColor3 = DIM end end
+	local b = new("TextButton", { Name = t.key, LayoutOrder = i, Size = UDim2.new(1, 0, 0, 50), BackgroundTransparency = 1, AutoButtonColor = false, Text = "" }, list)
+	local icon = Art.piece("cat_" .. t.key, 34, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 26, 0.5, 0), ImageColor3 = DIM }, b)
+	local word = text(b, t.key, 22, DIM, { Position = UDim2.fromOffset(52, 0), Size = UDim2.new(1, -54, 1, 0) })
+	local line = Art.piece("brackets", 1, { Size = UDim2.new(1, 0, 1, 0), SliceScale = 0.42, Visible = false }, b)
+	local function tint(c) icon.ImageColor3, word.TextColor3 = c, c end
+	local function on() if tab ~= t then tint(CREAM) end end
+	local function off() if tab ~= t then tint(DIM) end end
 	b.MouseEnter:Connect(on) b.MouseLeave:Connect(off)
 	b.SelectionGained:Connect(on) b.SelectionLost:Connect(off)
 	b.Activated:Connect(function() show(t) end)
 	table.insert(tabRows, { t = t, b = b, mark = function(sel)
-		b.TextColor3 = if sel then CREAM else DIM
+		tint(if sel then CREAM else DIM)
 		line.Visible = sel
 	end })
 end
@@ -207,6 +204,15 @@ end
 -- caméra : le personnage reste au centre de la place libre à droite du panneau
 local yaw, spin, zoom, focus = 0.25, 0.25, 0, 0
 local held
+-- deux flèches sous le personnage pour le tourner
+local turns = {}
+for i, name in { "turn_l", "turn_r" } do
+	local b = Art.piece(name, 54, { AnchorPoint = Vector2.new(0.5, 1), ImageColor3 = Color3.fromRGB(190, 186, 176), ZIndex = 2 }, gui, "ImageButton")
+	b.MouseEnter:Connect(function() b.ImageColor3 = Color3.new(1, 1, 1) end)
+	b.MouseLeave:Connect(function() b.ImageColor3 = Color3.fromRGB(190, 186, 176) end)
+	b.Activated:Connect(function() spin += if i == 1 then -math.pi / 4 else math.pi / 4 end)
+	turns[i] = b
+end
 local function frame(dt)
 	local cam = workspace.CurrentCamera
 	local k = 1 - math.exp(-9 * dt)
@@ -220,6 +226,7 @@ local function frame(dt)
 	local y = -0.3 + (1.45 + 0.3) * focus
 	local half = math.tan(math.rad(fov / 2)) * dist * vp.X / vp.Y
 	local left = (panel.AbsolutePosition.X + panel.AbsoluteSize.X) / vp.X
+	for i, b in turns do b.Position = UDim2.fromScale((1 + left) / 2 + (1 - left) * (if i == 1 then -0.44 else 0.44), 0.55) end
 	local off = left * half -- décalage pour viser le milieu de la place libre
 	cam.CameraType = Enum.CameraType.Scriptable
 	cam.FieldOfView = fov

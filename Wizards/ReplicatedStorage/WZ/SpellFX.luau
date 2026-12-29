@@ -161,13 +161,13 @@ local function release(key)
 	end)
 end
 
--- le son du départ de chaque sort
-local VOICE = { "Bolt1", "Bolt2", "Bolt3", "Bolt4", Disarm = "Exarmo", Crucio = "Crucio", Sectum = "Sectumsempra" }
-local NOISE = { Hit = { "Hit", 1 }, Cut = { "HeavyHit", 0.9 }, Wall = { "Hit", 0.55, 1.25 }, Gash = { "Hit", 0.6, 1.1 }, Parry = { "Parry", 1 }, Disarm = { "Disarm", 1 } }
+-- le son d'un sort qui touche un ennemi (dans un mur : rien)
+local LANDED = { Disarm = "ExarmoHit", Sectum = "SectumHit" }
+local NOISE = { Parry = { "Parry", 1 } }
 function M.shot(key, idx, pos, dir, speed, char, mine, parried, n)
 	if live[key] then release(key) end
 	local m = Cfg.M1[idx]
-	if not parried and (n or 1) == 1 then Son.Cue(VOICE[idx] or "Bolt1", pos) end
+	if not parried and (n or 1) == 1 then Son.Cue("Shot", pos) end
 	if m.blade then
 		local v = table.remove(blades) or newBlade()
 		local tilt = math.rad(m.blade.tilt[n or 1] or 0)
@@ -374,31 +374,6 @@ local function stepCharges(now)
 	end
 end
 
--- ---------- parade : un trait clair suit le geste, devant le corps
-local sweeps = {}
-function M.sweep(char, side)
-	local root = char:FindFirstChild("HumanoidRootPart")
-	if not root then return end
-	local v = table.remove(blades) or newBlade()
-	bladeOn(v, true)
-	table.insert(sweeps, { v = v, root = root, side = side, t = os.clock() })
-end
-local function stepSweeps(now)
-	for i = #sweeps, 1, -1 do
-		local s = sweeps[i]
-		local x = (now - s.t - 0.04) / 0.24
-		if x >= 1 or not s.root.Parent then
-			bladeOn(s.v, false)
-			s.v.core.CFrame = AWAY
-			table.insert(blades, s.v)
-			table.remove(sweeps, i)
-		elseif x > 0 then
-			local u = 1 - (1 - math.min(x * 2.4, 1)) ^ 3
-			shape(s.v, 1 + 5.4 * u, 0.9, (1 - x) * 1.15)
-			s.v.core.CFrame = s.root.CFrame * CFrame.new(s.side * (u * 1.5 - 0.9), 0.55, -2.9) * CFrame.Angles(0, -s.side * (u * 0.8 - 0.5), s.side * 0.5)
-		end
-	end
-end
 local function stepLinks(now)
 	for caster, l in links do
 		local a, body = tipOf(caster), l.victim:FindFirstChild("Torso")
@@ -519,7 +494,6 @@ function M.step(dt)
 	stepLinks(now)
 	stepDuels(now, dt)
 	stepCharges(now)
-	stepSweeps(now)
 	stepWounds()
 	stepMood(dt, now)
 	for i = #cuts, 1, -1 do
@@ -584,6 +558,10 @@ function M.cut(char, dir, tilt)
 	local v = table.remove(blades) or newBlade()
 	bladeOn(v, true)
 	local off = Vector3.new(0, 0.3, 0) - dir * 0.75
+	if not char:GetAttribute("CutHeard") or os.clock() - char:GetAttribute("CutHeard") > 0.7 then -- deux lames, un seul son
+		char:SetAttribute("CutHeard", os.clock())
+		Son.Cue(LANDED.Sectum, torso)
+	end
 	table.insert(cuts, { v = v, torso = torso, off = off, dir = dir, tilt = tilt, t = os.clock() })
 	M.impact(torso.Position + off, -dir, "Cut", Color3.fromRGB(110, 8, 14))
 end
@@ -597,6 +575,7 @@ function M.stop(key, pos, normal, kind, idx, n, char)
 		return
 	end
 	if not p then return end
+	if kind == "Hit" then Son.Cue(LANDED[idx] or "Land", pos) end
 	local c = p.v.light.Color
 	release(key)
 	if kind ~= "Fade" then M.impact(pos, normal, if p.blade and kind == "Wall" then "Gash" else kind, c) end

@@ -8,33 +8,23 @@ local BANK = {
 	Vault = { { 9118685591, 1.4, 1.25, 0, 0.4 } },
 	Mantle = { { 9118686853, 1.8, 1.15, 0, 0.4 } },
 }
--- magie, baguette, livre, fumée : tous dans un seul fichier audio, fabriqué pour le jeu. { début, fin, volume, hauteur au hasard (+/-), portée }
-local SHEET = "rbxassetid://89080325844438"
+-- les sons choisis pour le jeu : { numéro, volume, départ, durée }. Volumes réglés en mesurant chaque son : ils étaient très inégaux
 local CUE = {
-	Bolt1 = { 0.25, 0.67, 0.55 },
-	Bolt2 = { 0.92, 1.34, 0.55 },
-	Bolt3 = { 1.59, 2.01, 0.55 },
-	Bolt4 = { 2.26, 2.68, 0.7 },
-	Exarmo = { 2.93, 3.89, 0.9 },
-	Crucio = { 4.14, 5.19, 0.85 },
-	CrucioHold = { 5.44, 7.44, 0.5 },
-	Sectumsempra = { 7.69, 8.39, 0.9 },
-	Hit = { 8.64, 8.98, 0.7 },
-	HeavyHit = { 9.23, 9.93, 0.9 },
-	Parry = { 10.18, 11.08, 0.9 },
-	SmokeIn = { 11.33, 12.15, 0.8 },
-	SmokeOut = { 12.4, 13.2, 0.8 },
-	Draw = { 13.45, 13.89, 0.55 },
-	Sheathe = { 14.14, 14.58, 0.55 },
-	BookOpen = { 14.83, 15.53, 0.6 },
-	BookClose = { 15.78, 16.29, 0.6 },
-	Disarm = { 16.54, 17.48, 0.8 },
-	WandBond = { 17.73, 19.83, 0.7 },
-	Tick = { 20.08, 20.31, 0.4 },
+	Shot = { 9125640290, 0.43 }, -- un sort part
+	Land = { 74283879394082, 1.5 }, -- il touche un ennemi
+	ExarmoHit = { 9116406610, 0.46 },
+	SectumHit = { 113792860184500, 0.13 },
+	Parry = { 87337078478980, 0.09 }, -- sort paré : doux
+	Draw = { 133331985238497, 0.12 }, Sheathe = { 107041805581188, 2.4 },
+	BookTake = { 9113549440, 0.75, 0.36, 0.53 }, BookOpen = { 95995953662374, 0.77, 0.28, 0.4 }, BookClose = { 7244593699, 0.2, 0.1, 0.32 }, Page = { 128266063262896, 0.7, 0.34, 0.86 },
+	Dodge = { 127183292018512, 0.36, 0.06, 0.69 }, Roll = { 95346889229417, 0.27, 0.1, 0.6 },
+	SmokeIn = { 111572531250827, 0.6, 0.3, 2.9 },
+	LevelUp = { 77566342592571, 0.6 }, -- pour plus tard : monter de niveau
+	-- fabriqués pour le jeu, tous les deux dans le même fichier
+	CrucioHold = { 89080325844438, 0.35, 5.44, 2 }, WandBond = { 89080325844438, 0.6, 17.73, 2.1 },
 }
--- le fouet de la baguette dans l'air (Pro Sound Effects, bibliothèque de Roblox)
-BANK.Swing = { { 9114164480, 0.5, 1.05, 0, 0.45 }, { 9119738189, 0.4, 0.95, 0, 0.45 }, { 9119740203, 0.4, 0.95, 0, 0.45 } }
-BANK.Page = { { 9118835637, 0.55, 1.1, 0, 1.2 }, { 9118835414, 0.55, 1.15, 0, 1.2 } }
+-- le fouet de la baguette dans l'air
+BANK.Swing = { { 9114164480, 0.3, 1.05, 0, 0.45 }, { 9119738189, 0.25, 0.95, 0, 0.45 }, { 9119740203, 0.25, 0.95, 0, 0.45 } }
 local Debris = game:GetService("Debris")
 local ContentProvider = game:GetService("ContentProvider")
 local Son = {}
@@ -65,27 +55,28 @@ function Son.Cue(name, at, loud, pitch)
 	local where = if typeof(at) == "Vector3" then at else at.Position
 	if not c or (workspace.CurrentCamera.CFrame.Position - where).Magnitude > 110 then return end
 	local s = make(at)
-	s.SoundId, s.Volume = SHEET, c[3] * (loud or 1)
-	s.PlaybackSpeed = (pitch or 1) * (1 + (math.random() * 2 - 1) * (c[4] or 0.04))
-	s.PlaybackRegionsEnabled, s.PlaybackRegion = true, NumberRange.new(c[1], c[2])
+	s.SoundId, s.Volume = "rbxassetid://" .. string.format("%d", c[1]), c[2] * (loud or 1)
+	s.PlaybackSpeed = (pitch or 1) * (0.97 + math.random() * 0.06)
+	if c[3] then s.PlaybackRegionsEnabled, s.PlaybackRegion = true, NumberRange.new(c[3], c[3] + c[4]) end
 	s:Play()
-	Debris:AddItem(if typeof(at) == "Vector3" then s.Parent else s, (c[2] - c[1]) / s.PlaybackSpeed + 0.6)
+	Debris:AddItem(if typeof(at) == "Vector3" then s.Parent else s, (c[4] or 4) + 0.6)
 end
 -- son tenu (Crucio) : tourne en boucle jusqu'à ce que la fonction rendue soit appelée
 function Son.Hold(name, at)
 	local c = CUE[name]
 	local s = make(at)
-	s.SoundId, s.Volume, s.Looped = SHEET, 0, true
-	s.PlaybackRegionsEnabled, s.PlaybackRegion, s.LoopRegion = true, NumberRange.new(c[1], c[2]), NumberRange.new(c[1], c[2])
+	s.SoundId, s.Volume, s.Looped = "rbxassetid://" .. string.format("%d", c[1]), 0, true
+	s.PlaybackRegionsEnabled, s.PlaybackRegion, s.LoopRegion = true, NumberRange.new(c[3], c[3] + c[4]), NumberRange.new(c[3], c[3] + c[4])
 	s:Play()
-	game:GetService("TweenService"):Create(s, TweenInfo.new(0.12), { Volume = c[3] }):Play()
+	game:GetService("TweenService"):Create(s, TweenInfo.new(0.12), { Volume = c[2] }):Play()
 	return function()
 		game:GetService("TweenService"):Create(s, TweenInfo.new(0.18), { Volume = 0 }):Play()
 		Debris:AddItem(s, 0.25)
 	end
 end
 task.spawn(function() -- prêts avant le premier sort
-	local l = { SHEET }
+	local l = {}
+	for _, c in CUE do table.insert(l, "rbxassetid://" .. string.format("%d", c[1])) end
 	for _, bank in BANK do for _, b in bank do table.insert(l, "rbxassetid://" .. b[1]) end end
 	local sounds = {}
 	for i, x in l do

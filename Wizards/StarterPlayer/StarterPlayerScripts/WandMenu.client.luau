@@ -10,11 +10,12 @@ local RS = game:GetService("ReplicatedStorage")
 local WZ = RS:WaitForChild("WZ")
 local Cfg = require(WZ:WaitForChild("Config"))
 local Son = require(WZ:WaitForChild("Son"))
+local Art = require(WZ:WaitForChild("Art"))
 local Pick = WZ:WaitForChild("WandPick")
 local Inputs = RS:WaitForChild("Inputs")
 local player = Players.LocalPlayer
 
-local INK, CELL, IRON = Color3.fromRGB(20, 20, 22), Color3.fromRGB(28, 28, 31), Color3.fromRGB(92, 92, 94)
+local IRON = Art.LINE
 local CREAM, DIM = Color3.fromRGB(222, 211, 186), Color3.fromRGB(140, 134, 122)
 local FONT = Font.fromEnum(Enum.Font.SpecialElite)
 local function new(class, props, parent)
@@ -28,52 +29,62 @@ local function text(parent, str, size, colour, props)
 	for k, v in props or {} do t[k] = v end
 	return t
 end
-local function border(f, notch)
-	local s = new("UIStroke", { Color = IRON, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, LineJoinMode = Enum.LineJoinMode.Miter }, f)
-	if notch then
-		for _, p in { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } do
-			new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(p[1], p[2]), Size = UDim2.fromOffset(8, 8), BackgroundColor3 = IRON, BorderSizePixel = 0, ZIndex = 3 }, f)
-		end
-	end
-	return s
-end
 
 local gui = new("ScreenGui", { Name = "WandMenu", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 20, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, player:WaitForChild("PlayerGui"))
--- invite discrète, au-dessus des barres
-local ask = new("Frame", { Name = "Ask", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -210), Size = UDim2.fromOffset(320, 48), BackgroundColor3 = INK, BackgroundTransparency = 0.15, BorderSizePixel = 0, Visible = false }, gui)
-border(ask)
-local askKey = text(ask, "F", 24, CREAM, { Size = UDim2.fromOffset(48, 48), TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center })
-text(ask, "Ask for a wand", 22, CREAM, { Position = UDim2.fromOffset(56, 0), Size = UDim2.new(1, -60, 1, 0), TextYAlignment = Enum.TextYAlignment.Center })
-new("Frame", { Position = UDim2.fromOffset(47, 10), Size = UDim2.new(0, 2, 1, -20), BackgroundColor3 = IRON, BorderSizePixel = 0 }, ask)
+-- invite discrète, au-dessus des barres : la touche, puis ce qu'elle fait
+local ask = new("Frame", { Name = "Ask", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -236), Size = UDim2.fromOffset(296, 60), BackgroundTransparency = 1, Visible = false }, gui)
+local strip = new("Frame", { Position = UDim2.fromOffset(44, 8), Size = UDim2.new(1, -44, 1, -16), BackgroundTransparency = 1 }, ask)
+Art.skin(strip, "strip", 0.8)
+text(strip, "Ask for a wand", 22, CREAM, { Position = UDim2.fromOffset(28, 0), Size = UDim2.new(1, -36, 1, 0), TextYAlignment = Enum.TextYAlignment.Center })
+local keyBox = Art.piece("key", 60, { ZIndex = 2 }, ask)
+local askKey = text(keyBox, "F", 26, CREAM, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center })
 
-local W, H = 600, 760
+local W, H = 600, 830
 local cover = new("TextButton", { Name = "Cover", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Modal = true, Selectable = false, Visible = false }, gui)
-local panel = new("Frame", { Name = "Panel", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.95, 0.5), Size = UDim2.fromOffset(W, H), BackgroundColor3 = INK, BorderSizePixel = 0, Active = true }, cover)
+local panel = new("Frame", { Name = "Panel", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(0.95, 0.5), Size = UDim2.fromOffset(W, H), BorderSizePixel = 0, Active = true }, cover)
 local scale, scale2 = new("UIScale", {}, panel), new("UIScale", {}, ask)
-border(panel, true)
-text(panel, "Wands", 40, CREAM, { Position = UDim2.fromOffset(36, 28), Size = UDim2.fromOffset(400, 44) })
-new("Frame", { Position = UDim2.fromOffset(36, 86), Size = UDim2.new(1, -72, 0, 2), BackgroundColor3 = IRON, BorderSizePixel = 0 }, panel)
-text(panel, "\"Take your time. Nobody is waiting.\"", 20, DIM, { Position = UDim2.fromOffset(36, 104), Size = UDim2.new(1, -72, 0, 28) })
-local title = text(panel, "", 30, CREAM, { Position = UDim2.fromOffset(36, 528), Size = UDim2.new(1, -72, 0, 36) })
-local about = text(panel, "", 21, DIM, { Position = UDim2.fromOffset(36, 570), Size = UDim2.new(1, -72, 0, 60) })
+Art.skin(panel, "frame")
+text(panel, "Wands", 40, CREAM, { Position = UDim2.fromOffset(40, 30), Size = UDim2.fromOffset(400, 44) })
+new("Frame", { Position = UDim2.fromOffset(40, 84), Size = UDim2.new(1, -80, 0, 2), BackgroundColor3 = IRON, BorderSizePixel = 0 }, panel)
+-- ce que dit le marchand : une boîte de dialogue sous lui
+local talk = new("Frame", { Name = "Talk", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0.05, 0.93), Size = UDim2.fromOffset(620, 128), BackgroundTransparency = 1 }, cover)
+local scale3 = new("UIScale", {}, talk)
+Art.skin(talk, "frame", 0.9)
+text(talk, "Take your time. Nobody is waiting.", 24, CREAM, { Position = UDim2.fromOffset(38, 46), Size = UDim2.new(1, -76, 0, 60) })
+local plate = new("TextLabel", { Position = UDim2.fromOffset(30, -20), Size = UDim2.fromOffset(170, 40), FontFace = FONT, Text = "Shopkeeper", TextSize = 21, TextColor3 = Art.INK, ZIndex = 3 }, talk)
+Art.skin(plate, "paper", 0.8)
+-- la fiche : la baguette dans sa boîte, sur papier clair
+local sheet = new("Frame", { Name = "Sheet", Position = UDim2.fromOffset(36, 484), Size = UDim2.new(1, -72, 0, 238), BackgroundTransparency = 1 }, panel)
+Art.skin(sheet, "paper")
+local case = Art.piece("box_open", 480, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 18) }, sheet)
+local drawn = Art.piece("wand_StandardIssue", 400, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45), ZIndex = 2 }, case)
+local title = text(sheet, "", 27, Art.INK, { Position = UDim2.fromOffset(26, 138), Size = UDim2.new(1, -52, 0, 32) })
+local about = text(sheet, "", 19, Color3.fromRGB(104, 90, 76), { Position = UDim2.fromOffset(26, 172), Size = UDim2.new(1, -52, 0, 50) })
 
 local chosen, open, busy = Cfg.DefaultWand, false, false
 local cells = {}
 local near = false -- l'invite est à portée
 local float -- la baguette montrée au-dessus du comptoir
 local spot -- repère de la boutique
-local bTake
+local bTake, takeSkin
 local function mine() return player:GetAttribute("Wand") or Cfg.DefaultWand end
 local function refresh()
 	for _, c in cells do
-		local on = c.id == chosen
-		c.line.Color, c.line.Thickness = if on then CREAM else IRON, if on then 3 else 2
-		c.name.TextColor3 = if c.id == mine() then CREAM else DIM
-		if on then title.Text, about.Text = c.w.name, c.w.text end
+		local on, own = c.id == chosen, c.id == mine()
+		c.set(if on then "frame_on" else "frame_dim")
+		c.name.TextColor3 = if on or own then CREAM else DIM
+		c.seal.Visible = own
+		if on then
+			title.Text, about.Text = c.w.name, c.w.text
+			Art.put(drawn, "wand_" .. c.id)
+			local p = Art.Pieces["wand_" .. c.id]
+			drawn.Size = UDim2.fromOffset(400, 400 * p[5] / p[4])
+		end
 	end
 	local owned = chosen == mine()
 	bTake.Text = if owned then "In your hand" else "Take this wand"
-	bTake.TextTransparency = if owned then 0.5 else 0
+	bTake:SetAttribute("Off", owned or nil)
+	takeSkin(if owned then "paper_off" else "paper_plain")
 	if float then float:Destroy() end
 	if not open then return end
 	float = WZ.Wands[chosen]:Clone()
@@ -83,32 +94,27 @@ local function refresh()
 	float.Parent = workspace
 end
 for i, w in Cfg.Wands do
-	local b = new("TextButton", { Name = w.id, Position = UDim2.fromOffset(36 + (i - 1) % 2 * 268, 148 + (i - 1) // 2 * 184), Size = UDim2.fromOffset(258, 172), BackgroundColor3 = CELL, BorderSizePixel = 0, Text = "", AutoButtonColor = false }, panel)
-	local line = border(b)
-	local view = new("ViewportFrame", { Size = UDim2.new(1, 0, 1, -38), BackgroundTransparency = 1, Ambient = Color3.fromRGB(170, 164, 156), LightColor = Color3.fromRGB(255, 236, 208), LightDirection = Vector3.new(-0.6, -1, -0.8) }, b)
-	local p = WZ.Wands:WaitForChild(w.id):Clone()
-	p.Anchored, p.CFrame = true, CFrame.Angles(0, 0, math.rad(-62))
-	p.Parent = view
-	local cam = new("Camera", { FieldOfView = 20, CFrame = CFrame.lookAt(Vector3.new(0, 0, 4.7), Vector3.zero) }, view)
-	view.CurrentCamera = cam
-	local name = text(b, w.name, 20, DIM, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -6), Size = UDim2.new(1, 0, 0, 28), TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center })
-	local cell = { id = w.id, w = w, line = line, name = name }
-	table.insert(cells, cell)
-	local function over() if chosen ~= w.id then line.Color = DIM end end
-	local function out() if chosen ~= w.id then line.Color = IRON end end
+	local b = new("TextButton", { Name = w.id, Position = UDim2.fromOffset(36, 102 + (i - 1) * 94), Size = UDim2.new(1, -72, 0, 88), BorderSizePixel = 0, Text = "", AutoButtonColor = false }, panel)
+	local set = Art.skin(b, "frame_dim", 0.7)
+	Art.piece("wand_" .. w.id, 232, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 26, 0.5, 0) }, b)
+	new("Frame", { Position = UDim2.new(0, 276, 0, 20), Size = UDim2.new(0, 2, 1, -40), BackgroundColor3 = IRON, BackgroundTransparency = 0.4, BorderSizePixel = 0 }, b)
+	local name = text(b, w.name, 21, DIM, { Position = UDim2.fromOffset(294, 0), Size = UDim2.new(1, -350, 1, 0), TextYAlignment = Enum.TextYAlignment.Center })
+	-- le cachet de cire : celle que tu portes
+	local seal = Art.piece("seal", 36, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -20, 0.5, 0), Visible = false }, b)
+	table.insert(cells, { id = w.id, w = w, set = set, name = name, seal = seal })
+	local function over() if chosen ~= w.id then set("frame_blue") end end
+	local function out() if chosen ~= w.id then set("frame_dim") end end
 	b.MouseEnter:Connect(over) b.MouseLeave:Connect(out) b.SelectionGained:Connect(over) b.SelectionLost:Connect(out)
 	b.Activated:Connect(function()
 		chosen = w.id
 		refresh()
 	end)
 end
-local function button(str, x, w, act)
-	local b = new("TextButton", { Name = str, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, x, 1, -36), Size = UDim2.fromOffset(w, 58), BackgroundColor3 = CELL, BorderSizePixel = 0, AutoButtonColor = false, FontFace = FONT, Text = str, TextSize = 24, TextColor3 = CREAM }, panel)
-	local s = border(b)
-	b.MouseEnter:Connect(function() s.Color = CREAM end) b.MouseLeave:Connect(function() s.Color = IRON end)
-	b.SelectionGained:Connect(function() s.Color = CREAM end) b.SelectionLost:Connect(function() s.Color = IRON end)
+local function button(str, x, w, act, paper)
+	local b = new("TextButton", { Name = str, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, x, 1, -36), Size = UDim2.fromOffset(w, 58), BorderSizePixel = 0, AutoButtonColor = false, FontFace = FONT, Text = str, TextSize = 24 }, panel)
+	local set = Art.button(b, paper)
 	b.Activated:Connect(act)
-	return b
+	return b, set
 end
 
 -- la caméra se place côté client du comptoir : le marchand à gauche, le panneau à droite
@@ -116,7 +122,7 @@ local before, oldFov
 local function frame(dt)
 	local cam = workspace.CurrentCamera
 	local k = cam.ViewportSize.Y / 1080
-	scale.Scale = math.clamp(k, 0.5, 1.6)
+	scale.Scale, scale3.Scale = math.clamp(k, 0.5, 1.6), math.clamp(k, 0.5, 1.6)
 	local goal = CFrame.lookAt((spot * CFrame.new(2.7, 6.35, -4.5)).Position, (spot * CFrame.new(-4.75, 4.85, -6.15)).Position)
 	-- le personnage ne cache pas le comptoir
 	for _, p in player.Character and player.Character:GetDescendants() or {} do if p:IsA("BasePart") then p.LocalTransparencyModifier = 1 end end
@@ -163,10 +169,10 @@ local function setOpen(on)
 	busy = false
 end
 button("Leave", 36, 160, function() setOpen(false) end)
-bTake = button("Take this wand", 304, 260, function()
+bTake, takeSkin = button("Take this wand", 290, 274, function()
 	if not open or chosen == mine() then return end
 	Pick:FireServer(chosen)
-end)
+end, true)
 player:GetAttributeChangedSignal("Wand"):Connect(function()
 	if not open then return end
 	refresh()

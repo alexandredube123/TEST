@@ -5,6 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local Art = require(script.Parent:WaitForChild("Art"))
 local Cfg = require(script.Parent:WaitForChild("Config"))
+local Son = require(script.Parent:WaitForChild("Son"))
 local Families = require(script.Parent:WaitForChild("Families"))
 local player = Players.LocalPlayer
 local PENCIL, FAINT, CREAM = Color3.fromRGB(48, 42, 40), Color3.fromRGB(116, 100, 84), Color3.fromRGB(222, 211, 186)
@@ -41,6 +42,11 @@ Art.image("book_r", W / 2, { Position = UDim2.fromOffset(W / 2, 0) }, book)
 local page = new("Frame", { Name = "Page", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 2 }, book)
 
 local TABS = {}
+-- une page qui tourne : entendu par les autres aussi près de lui, comme un vrai livre
+local function turn()
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if root then Son.Cue("Page", root) end
+end
 local chosen = 1 -- page de sort choisie
 local current = 1
 local function show(i)
@@ -66,6 +72,7 @@ local function spells()
 			b.MouseEnter:Connect(function() mark.Visible = true end)
 			b.MouseLeave:Connect(function() mark.Visible = chosen == i end)
 			b.Activated:Connect(function()
+				if chosen ~= i then turn() end
 				chosen = i
 				show(1)
 			end)
@@ -126,7 +133,10 @@ for i, t in { { "Spells", spells, 1129, 119 }, { "Codex", codex, 1135, 187 }, { 
 	b.MouseLeave:Connect(function() pull(current == i) end)
 	b.SelectionGained:Connect(function() pull(true) end)
 	b.SelectionLost:Connect(function() pull(current == i) end)
-	b.Activated:Connect(function() show(i) end)
+	b.Activated:Connect(function()
+		if i ~= current then turn() end
+		show(i)
+	end)
 	TABS[i] = { b = b, draw = t[2], mark = pull }
 end
 

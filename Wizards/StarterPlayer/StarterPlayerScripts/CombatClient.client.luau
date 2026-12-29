@@ -192,7 +192,6 @@ local function parry()
 	me.parry = me.tr[if me.side == 1 then "Parry" else "Parry2"]
 	me.parry:Play(0.04)
 	Combat:FireServer("Parry", me.side)
-	Spell.sweep(me.char, me.side)
 	setSpeed()
 	local owner, until_ = me, me.parrying
 	task.delay(G.gesture, function()
@@ -406,8 +405,6 @@ FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f, g, h)
 		end
 	elseif what == "Charge" then
 		if not (me and a == me.char) then Spell.charge(a, b) end
-	elseif what == "Sweep" then
-		if not (me and a == me.char) then Spell.sweep(a, b) end
 	elseif what == "Shot" then
 		if not (me and e == me.char) then
 			Spell.shot(a, b, c, d, nil, e, false, false, f)

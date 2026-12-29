@@ -31,8 +31,10 @@ local NOISE = {
 	CastDisarm = { { 0.08, "Swing" } }, CastCrucio = { { 0.1, "Swing" } }, CastSectum = { { 0.1, "Swing" }, { 0.32, "Swing" } },
 	Parry = { { 0, "Swing" } }, Parry2 = { { 0, "Swing" } },
 	Draw = { { 0.02, "Draw", true } }, Sheathe = { { 0.18, "Sheathe", true } },
-	BookOpen = { { 0.24, "Draw", true }, { 0.66, "BookOpen", true }, { 0.95, "Page" } }, BookClose = { { 0.04, "BookClose", true }, { 0.5, "Sheathe", true } },
+	BookOpen = { { 0.2, "BookTake", true }, { 0.66, "BookOpen", true } }, BookClose = { { 0.04, "BookClose", true }, { 0.46, "BookTake", true } },
 	SmokeIn = { { 0, "SmokeIn", true } },
+	DodgeL = { { 0, "Dodge", true } }, DodgeR = { { 0, "Dodge", true } }, DodgeF = { { 0, "Dodge", true } }, DodgeB = { { 0, "Dodge", true } },
+	Roll = { { 0, "Roll", true } }, RollB = { { 0, "Roll", true } }, RollL = { { 0, "Roll", true } }, RollR = { { 0, "Roll", true } },
 }
 
 ---------------------------------------------------------------- outils

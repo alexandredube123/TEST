@@ -1,14 +1,21 @@
--- Vie, mana et sorts, en bas de l'écran.
+-- Vie, mana, sorts, fumée et états, en bas de l'écran.
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local Art = require(script.Parent:WaitForChild("Art"))
 local Cfg = require(script.Parent:WaitForChild("Config"))
 local CREAM = Color3.fromRGB(222, 211, 186)
 local FONT = Font.fromEnum(Enum.Font.SpecialElite)
-local W, SLOT = 400, 76
+local W, SLOT = 420, 72
 local CRIT = Cfg.Later.Critical
 local SLOTS = if CRIT then 5 else 4 -- quatre sorts (et le critique un peu à part quand il est allumé)
 local function spellOf(i) return if i == 5 then "Critical" else Cfg.Slots[i] end
+-- états montrés au-dessus des sorts, seulement pendant qu'ils durent
+local STATES = {
+	{ icon = "st_bleed", on = function(char) return char:GetAttribute("Bleed") end, color = Color3.fromRGB(206, 92, 84) },
+	{ icon = "st_disarmed", on = function(char) return char:GetAttribute("Disarmed") end },
+	{ icon = "st_agony", on = function(char) return char:GetAttribute("Agony") end, color = Color3.fromRGB(206, 92, 84) },
+	{ icon = "st_daze", on = function(char, me, now) return now < math.min(me.daze, now + 5) and not char:GetAttribute("Agony") end },
+}
 
 local function new(class, props, parent)
 	local x = Instance.new(class)
@@ -19,35 +26,60 @@ end
 
 local Hud = {}
 function Hud.start(who)
-	local gui = new("ScreenGui", { Name = "CombatHUD", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 2 }, Players.LocalPlayer:WaitForChild("PlayerGui"))
-	local box = new("Frame", { Name = "Box", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = UDim2.fromOffset(W, 160), BackgroundTransparency = 1 }, gui)
+	local gui = new("ScreenGui", { Name = "CombatHUD", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 2, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, Players.LocalPlayer:WaitForChild("PlayerGui"))
+	-- bords de l'écran : encre noire quand il souffre, brume pâle quand il n'a presque plus de vie
+	local pain = Art.piece("hurt_dark", 1, { Name = "Pain", Size = UDim2.fromScale(1, 1), ResampleMode = Enum.ResamplerMode.Pixelated, ImageTransparency = 1 }, gui)
+	local weak = Art.piece("hurt_light", 1, { Name = "Weak", Size = UDim2.fromScale(1, 1), ResampleMode = Enum.ResamplerMode.Pixelated, ImageTransparency = 1, ImageColor3 = Color3.fromRGB(214, 150, 140) }, gui)
+	local box = new("Frame", { Name = "Box", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(W, 160), BackgroundTransparency = 1 }, gui)
 	local scale = new("UIScale", {}, box)
 
-	-- cadre, puis dedans : la vie perdue (os), qui descend en retard, et la barre par-dessus. La bande n'est jamais écrasée, seulement coupée
-	local function bar(frame, y, fill, inside, lost)
-		local f = Art.image(frame, W, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, y) }, box)
-		local hole = new("Frame", { Position = UDim2.fromScale(inside[1], inside[3]), Size = UDim2.fromScale(inside[2] - inside[1], inside[4] - inside[3]), BackgroundTransparency = 1 }, f)
-		local full = W * (inside[2] - inside[1])
-		local function strip(name, z)
-			local clip = new("Frame", { Name = name, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = z }, hole)
-			new("ImageLabel", { Image = Art.id(name), Size = UDim2.new(0, full, 1, 0), BackgroundTransparency = 1, ZIndex = z }, clip)
-			return clip
-		end
-		return { now = 1, late = 1, wait = 0, fill = strip(fill, 3), lost = lost and strip(lost, 2) }
+	-- fond d'ardoise, la vie perdue (os) qui descend en retard, la barre, puis le cadre par-dessus
+	local function bar(name, y, h, colour, lost, inset, size)
+		local f = new("Frame", { Name = name, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, y), Size = UDim2.fromOffset(W, h), BackgroundTransparency = 1 }, box)
+		local hole = new("Frame", { Position = UDim2.fromOffset(inset, inset), Size = UDim2.new(1, -2 * inset, 1, -2 * inset), BackgroundColor3 = Color3.fromRGB(27, 37, 46), BorderSizePixel = 0 }, f)
+		local function strip(c, z) return new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = c, BorderSizePixel = 0, ZIndex = z }, hole) end
+		local late = lost and strip(Color3.fromRGB(227, 214, 191), 2)
+		local fill = strip(colour, 3)
+		Art.piece("bar", W, { Size = UDim2.fromScale(1, 1), SliceScale = size, ZIndex = 4 }, f)
+		return { now = 1, late = 1, wait = 0, fill = fill, lost = late }
 	end
-	local mana = bar("hud_mana", 0, "fill_mana", { 0.026, 0.974, 0.36, 0.69 })
-	local hp = bar("hud_hp", -25, "fill_hp", { 0.035, 0.965, 0.28, 0.73 }, "fill_lost")
+	local mana = bar("Mana", 0, 20, Color3.fromRGB(72, 114, 125), false, 4, 0.33)
+	local hp = bar("Health", -22, 28, Color3.fromRGB(136, 45, 44), true, 5, 0.45)
 
 	local slots = {}
+	local left = -(SLOTS * (SLOT + 6) + 62) / 2 -- les sorts, puis la fumée, centrés ensemble
+	local function key(s, str, dim)
+		local k = new("TextLabel", { Name = "Key", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 1, -3), Size = UDim2.fromOffset(34, 17), FontFace = FONT, Text = str, TextSize = 13, TextColor3 = Art.INK, ZIndex = 6 }, s)
+		local _, skin = Art.skin(k, "tab", 0.36)
+		if dim then k.TextTransparency, skin.ImageColor3 = 0.4, Color3.fromRGB(150, 150, 150) end
+	end
 	for i = 1, SLOTS do
 		local known = spellOf(i)
-		local s = Art.image(if known then "slot" else "slot_locked", SLOT, { Position = UDim2.new(0.5, (i - (SLOTS + 1) / 2) * (SLOT + 6) - SLOT / 2 + (if not CRIT then 0 elseif i == 5 then 9 else -9), 0, 2) }, box)
-		if not known then s.ImageColor3 = Color3.fromRGB(150, 150, 150) end
-		local on = Art.image("slot_on", SLOT, { Visible = false }, s)
-		new("TextLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.905), Size = UDim2.fromOffset(20, 14), BackgroundTransparency = 1, FontFace = FONT, Text = if i == 5 then "R" else tostring(i), TextSize = 13, TextColor3 = CREAM, TextTransparency = if known then 0 else 0.5, ZIndex = 4 }, s)
-		local name = new("TextLabel", { Position = UDim2.fromScale(0.15, 0.1), Size = UDim2.fromScale(0.7, 0.72), BackgroundTransparency = 1, FontFace = FONT, Text = "", TextSize = 14, TextColor3 = CREAM, ZIndex = 4 }, s)
-				local shade = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0.13, 0.83), Size = UDim2.fromScale(0.74, 0), BackgroundColor3 = Color3.fromRGB(8, 11, 13), BackgroundTransparency = 0.35, BorderSizePixel = 0, ZIndex = 3 }, s)
-		slots[i] = { on = on, name = name, shade = shade, cool = 0, lit = 0 }
+		local s = new("Frame", { Name = "Spell" .. i, Position = UDim2.new(0.5, left + (i - 1) * (SLOT + 6), 0, 18), Size = UDim2.fromOffset(SLOT, SLOT), BackgroundTransparency = 1 }, box)
+		key(s, if i == 5 then "R" else tostring(i), not known)
+		if not known then
+			Art.piece("locked", SLOT, { Size = UDim2.fromScale(1, 1), ImageColor3 = Color3.fromRGB(170, 170, 170) }, s)
+			slots[i] = {}
+			continue
+		end
+		local set = Art.skin(s, "frame", 0.5)
+		local shade = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 6, 1, -6), Size = UDim2.new(1, -12, 0, 0), BackgroundColor3 = Color3.fromRGB(72, 114, 125), BackgroundTransparency = 0.7, BorderSizePixel = 0, ZIndex = 2 }, s)
+		local name = new("TextLabel", { Position = UDim2.fromOffset(4, 6), Size = UDim2.new(1, -8, 1, -18), BackgroundTransparency = 1, FontFace = FONT, Text = "", TextSize = 14, TextColor3 = CREAM, ZIndex = 4 }, s)
+		slots[i] = { set = set, name = name, shade = shade, cool = 0, lit = 0 }
+	end
+	-- la fumée (E)
+	local puff = Art.piece("round", 58, { Name = "Smoke", Position = UDim2.new(0.5, left + SLOTS * (SLOT + 6) + 4, 0, 27) }, box)
+	local ghost = Art.piece("st_smoke", 42, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), ImageColor3 = CREAM, ZIndex = 2 }, puff)
+	key(puff, "E")
+	-- états
+	local row = new("Frame", { Name = "States", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.fromOffset(W, 46), BackgroundTransparency = 1 }, box)
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, row)
+	local marks = {}
+	for i, st in STATES do
+		local f = new("Frame", { Name = st.icon, LayoutOrder = i, Size = UDim2.fromOffset(46, 46), BackgroundTransparency = 1, Visible = false }, row)
+		Art.skin(f, "frame", 0.36)
+		Art.piece(st.icon, 36, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ImageColor3 = st.color or CREAM, ZIndex = 2 }, f)
+		marks[i] = f
 	end
 
 	RunService.RenderStepped:Connect(function(dt)
@@ -75,13 +107,25 @@ function Hud.start(who)
 				s.cool = ready
 				s.lit = now + 0.3 -- le cadre clair s'allume quand le sort part
 			end
-			local left = math.max(0, ready - now)
-			s.on.Visible = now < s.lit
-			s.shade.Size = UDim2.fromScale(0.74, 0.7 * left / spell.cooldown)
-			s.name.Text = if left > 0.05 then tostring(math.ceil(left)) else spell.name
-			s.name.TextSize = if left > 0.05 then 24 else math.min(14, math.floor(100 / #spell.name)) -- les noms longs tiennent dans la case
-			s.name.TextTransparency = if left <= 0.05 and m * most < spell.mana then 0.55 else 0
+			local wait = math.max(0, ready - now)
+			local poor = m * most < spell.mana
+			s.set(if now < s.lit then "frame_on" elseif wait > 0.05 then "frame_cool" elseif poor then "frame_dim" else "frame")
+			s.shade.Size = UDim2.new(1, -12, (1 - 12 / SLOT) * wait / spell.cooldown, 0)
+			s.name.Text = if wait > 0.05 then tostring(math.ceil(wait)) else spell.name
+			s.name.TextSize = if wait > 0.05 then 24 else math.min(14, math.floor(106 / #spell.name)) -- les noms longs tiennent dans la case
+			s.name.TextTransparency = if wait <= 0.05 and poor then 0.5 else 0
 		end
+		local flying = me.char:GetAttribute("SmokeLocal")
+		local rest = now < (me.smokeReady or 0)
+		puff.ImageColor3 = if rest then Color3.fromRGB(120, 120, 120) else Color3.new(1, 1, 1)
+		ghost.ImageTransparency = if flying then 0.1 elseif rest then 0.7 else 0.35
+		for i, st in STATES do marks[i].Visible = st.on(me.char, me, now) and me.hum.Health > 0 or false end
+		local beat = 0.5 + 0.5 * math.sin(now * 5)
+		local a = if me.char:GetAttribute("Agony") then 0.05 + 0.2 * beat else 1
+		pain.ImageTransparency += (a - pain.ImageTransparency) * (1 - math.exp(-8 * dt))
+		local b = if h < 0.3 and h > 0 then 0.35 + 0.3 * beat else 1
+		weak.ImageTransparency += (b - weak.ImageTransparency) * (1 - math.exp(-5 * dt))
+		pain.Visible, weak.Visible = pain.ImageTransparency < 0.98, weak.ImageTransparency < 0.98
 	end)
 	task.spawn(function() game:GetService("ContentProvider"):PreloadAsync(Art.all()) end)
 	return gui
