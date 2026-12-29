@@ -10,6 +10,8 @@ local Combat, FX = WZ:WaitForChild("Combat"), WZ:WaitForChild("FX")
 local Parkour = require(WZ:WaitForChild("Parkour"))
 local Grimoire = require(WZ:WaitForChild("Grimoire"))
 local Carte = require(WZ:WaitForChild("Carte"))
+local Telephone = require(WZ:WaitForChild("Telephone"))
+local Groupe = require(WZ:WaitForChild("Groupe"))
 local Duel = require(WZ:WaitForChild("Duel"))
 require(WZ:WaitForChild("Fumee")) -- nuages de fumée de tous les personnages
 local ctx = RS:WaitForChild("Inputs"):WaitForChild("CombatContext")
@@ -269,6 +271,7 @@ local THINGS = {
 local function closeBook(cut) -- cut : lâché tout de suite (coup reçu, esquive, saut de mur...)
 	local s = me
 	if not s or not s.book or (s.book ~= "read" and not cut) then return end
+	if s.thing == "Phone" then return Telephone.leave(true) end
 	local thing = THINGS[s.thing]
 	thing.ui.close()
 	if thing.ui.leave then thing.ui.leave() end
@@ -315,6 +318,8 @@ for kind in THINGS do
 end
 
 Parkour.bind(ctx, function() return me end)
+Telephone.start(function() return me end)
+Groupe.start(ctx)
 
 local function onChar(char)
 	local hum = char:WaitForChild("Humanoid")

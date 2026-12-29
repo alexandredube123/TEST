@@ -2,6 +2,9 @@
 local function id(n) return "rbxassetid://" .. n end
 
 local C = {
+	-- où sont les cabines téléphoniques (marquées sur la carte)
+	Booths = { Vector3.new(37.4, 0, 443.6), Vector3.new(6.6, 0, 541), Vector3.new(-19.5, 0, 344) },
+	PartyMax = 4,
 	Anims = {
 		-- sans baguette
 		IdleFree = id(99747528894694),
@@ -61,10 +64,10 @@ local C = {
 		DodgeR = id(123340534536766),
 		DodgeB = id(138647214241359),
 		DodgeF = id(140244839779765),
-		Roll = id(120203721973419),
-		RollB = id(137780787729026),
-		RollL = id(90008245413288),
-		RollR = id(108448614770628),
+		Roll = id(110842481654673),
+		RollB = id(82049961028249),
+		RollL = id(127136874704617),
+		RollR = id(92632017901714),
 	},
 
 	-- cast = moment où le sort part, len = durée avant le M1 suivant (secondes)
@@ -143,7 +146,7 @@ local C = {
 		Mantle = 0.52, -- se hisser sur un rebord
 		Vault = { min = 0.34, max = 0.44 }, -- secondes pour passer. -- passer un obstacle (tout seul en sprintant, sinon avec Espace)
 		Dodge = { speed = 31, time = 0.42, steer = 430, cooldown = 1, safe = 0.3 }, -- steer = degrés par seconde : on peut courber l'esquive ; safe = secondes où les sorts passent à travers
-		Roll = { window = 0.35, speed = 37, time = 0.6, steer = 130, cooldown = 1.7, safe = 0.4 }, -- Q deux fois : roulade, plus loin que l'esquive. window : temps maximum entre les deux Q ; safe : secondes où les sorts passent à travers
+		Roll = { window = 0.35, speed = 33, time = 0.72, steer = 130, cooldown = 1.7, safe = 0.4 }, -- Q deux fois : roulade, plus loin que l'esquive. window : temps maximum entre les deux Q ; safe : secondes où les sorts passent à travers
 		Smoke = { speed = 62, fast = 88, turn = 3.4, cooldown = 0.8, keep = 0.75, land = 46 }, -- E : s'envoler en fumée. turn : plus c'est haut, plus il tourne serré
 	},
 	Walk = { base = 10, sprint = 27, attack = 9, parry = 8, stun = 4 },

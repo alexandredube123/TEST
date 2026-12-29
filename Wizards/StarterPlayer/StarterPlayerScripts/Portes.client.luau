@@ -43,6 +43,10 @@ RunService.Heartbeat:Connect(function(dt)
 			moving[p] = nil
 		end
 		p.CFrame = d.hinge * CFrame.Angles(0, d.angle * d.way * d.open, 0) * CFrame.new(-p.Size.X / 2, 0, 0)
+		for _, c in p:GetChildren() do -- sa vitre
+			local at = c:GetAttribute("Suit")
+			if at then c.CFrame = p.CFrame * at end
+		end
 	end
 end)
 
@@ -56,7 +60,7 @@ while true do
 	end
 	for p, d in doors do
 		local want = false
-		if (d.at - eye).Magnitude < REACH then
+		if (d.at - eye).Magnitude < REACH and not p:GetAttribute("Ferme") then
 			for _, root in people do
 				if (root.Position - d.at).Magnitude > FAR + 3 then continue end
 				local rel = d.closed:PointToObjectSpace(root.Position)
@@ -68,7 +72,7 @@ while true do
 				if side and (comes or (d.goal == 1 and math.abs(rel.Z) < 5)) then
 					want = true
 					if d.goal == 0 and d.open < 0.1 then
-						d.way = if (rel.Z > 0) == (d.angle > 0) then -1 else 1 -- toujours poussée, jamais tirée
+						d.way = if p:GetAttribute("Dehors") then -1 elseif (rel.Z > 0) == (d.angle > 0) then -1 else 1 -- toujours poussée, jamais tirée
 						d.wait = os.clock() + REACHED
 						if root.Parent == Players.LocalPlayer.Character then push(root.Parent) end
 					end

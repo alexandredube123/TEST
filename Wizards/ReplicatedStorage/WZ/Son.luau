@@ -20,6 +20,8 @@ local CUE = {
 	Dodge = { 127183292018512, 0.36, 0.06, 0.69 }, Roll = { 95346889229417, 0.27, 0.1, 0.6 },
 	SmokeIn = { 111572531250827, 0.6, 0.3, 2.9 },
 	MapTap = { 89080325844438, 0.3, 17.73, 1.4 }, -- la baguette touche le papier, l'encre apparaît
+	-- le téléphone : fabriqués pour le jeu, un seul fichier
+	PhoneRing = { 130636716486316, 0.35, 0, 3 }, PhoneTone = { 130636716486316, 0.1, 3.25, 2 }, PhoneLift = { 130636716486316, 0.4, 5.5, 0.3 }, PhoneDrop = { 130636716486316, 0.5, 6.05, 0.32 }, PhoneTurn = { 130636716486316, 0.25, 6.62, 0.42 }, PhoneBack = { 130636716486316, 0.25, 7.29, 0.62 },
 	LevelUp = { 77566342592571, 0.6 }, -- pour plus tard : monter de niveau
 	-- fabriqués pour le jeu, tous les deux dans le même fichier
 	CrucioHold = { 89080325844438, 0.35, 5.44, 2 }, WandBond = { 89080325844438, 0.6, 17.73, 2.1 },

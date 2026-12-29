@@ -1,17 +1,18 @@
--- L'écran de la carte : le papier, l'encre qui apparaît, les pas et les noms. Version provisoire tirée du vrai plan du quartier.
+-- L'écran de la carte : le papier, l'encre qui apparaît, les pas et les noms. Ta carte, calée sur le vrai plan du quartier.
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local WZ = script.Parent
-local Art = require(WZ:WaitForChild("Art"))
+local Cfg = require(WZ:WaitForChild("Config"))
 local Ping = WZ:WaitForChild("MapPing")
 local player = Players.LocalPlayer
-local SHEET = "rbxassetid://119036115840128"
+local SHEET = "rbxassetid://112918250639278"
 local FONT = Font.fromEnum(Enum.Font.SpecialElite)
+local GREEN = Color3.fromRGB(44, 84, 52)
 local INK, RED = Color3.fromRGB(36, 42, 62), Color3.fromRGB(128, 38, 32)
-local W, H = 480, 310 -- en pixels de dessin
-local WORLD = { x = -222, z = 238, s = 1.345, ox = 14, oz = 12 } -- coin de la carte dans le monde, studs par pixel, place sur le papier
-local STEP, SIDE, LIFE = 5, 2, 4 -- écart entre deux pas, écart gauche-droite, durée d'une trace (s)
+local W, H = 619, 400 -- en pixels de dessin
+local WORLD = { sx = 1.0417, ox = 256.34, sz = 1.0195, oz = -240.6 } -- pixels par stud, et où tombe l'origine du monde
+local STEP, SIDE, LIFE = 9, 3, 4 -- écart entre deux pas, écart gauche-droite, durée d'une trace (s)
 
 local function new(class, props, parent)
 	local x = Instance.new(class)
@@ -24,29 +25,30 @@ local dim = new("TextButton", { Name = "Dim", Size = UDim2.fromScale(1, 1), Back
 local function layer(name, y, z)
 	return new("ImageLabel", { Name = name, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, Image = SHEET, ImageRectOffset = Vector2.new(0, y), ImageRectSize = Vector2.new(W, H), ResampleMode = Enum.ResamplerMode.Pixelated, ZIndex = z }, dim)
 end
-local paper, ink = layer("Paper", 0, 1), layer("Ink", 312, 2)
+local paper, ink = layer("Paper", 402, 1), layer("Ink", 0, 2)
 local sweep = new("UIGradient", {}, ink)
 local feet = new("Frame", { Name = "Feet", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 3 }, dim)
-local side = new("Frame", { Name = "Side", Position = UDim2.fromScale(363 / W, 0), Size = UDim2.fromScale(100 / W, 1), BackgroundTransparency = 1, ZIndex = 4 }, feet)
+local side = new("Frame", { Name = "Side", Position = UDim2.fromScale(504 / W, 0), Size = UDim2.fromScale(90 / W, 1), BackgroundTransparency = 1, ZIndex = 4 }, feet)
 local function text(parent, str, y, h, props)
 	local t = new("TextLabel", { Position = UDim2.fromScale(0, y / H), Size = UDim2.fromScale(1, h / H), BackgroundTransparency = 1, FontFace = FONT, Text = str, TextColor3 = INK, TextScaled = true }, parent)
 	for k, v in props or {} do t[k] = v end
 	return t
 end
-local title = text(side, "The Quarter", 21, 13)
-local list = new("Frame", { Name = "Names", Position = UDim2.fromScale(0, 48 / H), Size = UDim2.fromScale(1, 146 / H), BackgroundTransparency = 1, ClipsDescendants = true }, side)
+local title = text(side, "The Quarter", 27, 15)
+local list = new("Frame", { Name = "Names", Position = UDim2.fromScale(0, 56 / H), Size = UDim2.fromScale(1, 200 / H), BackgroundTransparency = 1, ClipsDescendants = true }, side)
 
 local k = 2 -- pixels d'écran par pixel de dessin : toujours un nombre entier
 local function fit()
 	local vp = workspace.CurrentCamera.ViewportSize
-	k = math.max(1, math.floor(math.min(vp.X * 0.96 / W, vp.Y * 0.94 / H)))
+	k = math.min(vp.X * 0.97 / W, vp.Y * 0.95 / H)
+	if k > 1 then k = math.floor(k) end -- petit écran : on la rétrécit un peu
 	for _, x in { paper, ink, feet } do x.Size = UDim2.fromOffset(W * k, H * k) end
 end
 workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 fit()
 local function onMap(x, z)
-	local px, py = (x - WORLD.x) / WORLD.s + WORLD.ox, (z - WORLD.z) / WORLD.s + WORLD.oz
-	return Vector2.new(px, py), px > 16 and px < 342 and py > 14 and py < 295
+	local px, py = x * WORLD.sx + WORLD.ox, z * WORLD.sz + WORLD.oz
+	return Vector2.new(px, py), px > 24 and px < 484 and py > 23 and py < 378
 end
 
 ---------------------------------------------------------------- les marcheurs
@@ -57,7 +59,7 @@ local function name(p)
 	return if first and family then first .. " " .. family else p.DisplayName
 end
 local function mark(at, angle, left, colour)
-	local p = new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(math.round(at.X) * k, math.round(at.Y) * k), Size = UDim2.fromOffset(4 * k, 7 * k), BackgroundTransparency = 1, Image = SHEET, ImageRectOffset = Vector2.new(if left then 2 else 12, 626), ImageRectSize = Vector2.new(4, 7), ResampleMode = Enum.ResamplerMode.Pixelated, Rotation = math.deg(angle), ZIndex = 1 }, feet)
+	local p = new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(math.round(at.X) * k, math.round(at.Y) * k), Size = UDim2.fromOffset(5 * k, 12 * k), BackgroundTransparency = 1, Image = SHEET, ImageRectOffset = Vector2.new(if left then 622 else 630, 0), ImageRectSize = Vector2.new(5, 12), ResampleMode = Enum.ResamplerMode.Pixelated, Rotation = math.deg(angle), ZIndex = 1 }, feet)
 	if colour then p.ImageColor3 = colour end
 	return p
 end
@@ -76,26 +78,27 @@ local function walk(id, x, z)
 		return
 	end
 	local mine = p == player
-	local tone = if mine then RED else INK
+	local mate = not mine and p:GetAttribute("Party") ~= nil and p:GetAttribute("Party") == player:GetAttribute("Party")
+	local tone = if mine then RED elseif mate then GREEN else INK
 	if not w then
-		local label = new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0), BackgroundTransparency = 1, Image = SHEET, ImageRectOffset = Vector2.new(30, 626), ImageRectSize = Vector2.new(13, 13), ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(3, 3, 10, 10), SliceScale = k, ResampleMode = Enum.ResamplerMode.Pixelated, ZIndex = 3 }, feet)
+		local label = new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0), BackgroundTransparency = 1, Image = SHEET, ImageRectOffset = Vector2.new(if mine then 706 elseif mate then 664 else 622, 60), ImageRectSize = Vector2.new(38, 13), ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(6, 5, 32, 8), SliceScale = k, ResampleMode = Enum.ResamplerMode.Pixelated, ZIndex = 3 }, feet)
 		local str = name(p)
-		local t = new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, FontFace = FONT, Text = str, TextColor3 = tone, TextScaled = true }, label)
-		new("UIPadding", { PaddingLeft = UDim.new(0, 3 * k), PaddingRight = UDim.new(0, 3 * k), PaddingTop = UDim.new(0, 2 * k), PaddingBottom = UDim.new(0, 2 * k) }, label)
-		label.Size = UDim2.fromOffset((#str * 4 + 8) * k, 11 * k)
+		local t = new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, FontFace = FONT, Text = str, TextColor3 = Color3.fromRGB(240, 226, 198), TextScaled = true }, label)
+		new("UIPadding", { PaddingLeft = UDim.new(0, 5 * k), PaddingRight = UDim.new(0, 5 * k), PaddingTop = UDim.new(0, 2 * k), PaddingBottom = UDim.new(0, 2 * k) }, label)
+		label.Size = UDim2.fromOffset((#str * 4 + 12) * k, 13 * k)
 		w = { at = at, last = at, left = true, angle = 0, label = label, order = if mine then 0 else 1 }
 		w.a, w.b = mark(at, 0, true), mark(at, 0, false) -- les deux pieds, là où il est
-		w.row = text(list, str, 0, 9, { TextColor3 = tone, TextXAlignment = Enum.TextXAlignment.Center })
-		w.row.Size = UDim2.new(1, 0, 0, 9 * k)
+		w.row = text(list, str, 0, 10, { TextColor3 = tone, TextXAlignment = Enum.TextXAlignment.Center })
+		w.row.Size = UDim2.new(1, 0, 0, 10 * k)
 		walkers[id] = w
 		local n = 1
 		for _, o in walkers do
 			if o ~= w and o.order > 0 then
-				o.row.Position = UDim2.fromOffset(0, n * 11 * k)
+				o.row.Position = UDim2.fromOffset(0, n * 13 * k)
 				n += 1
 			end
 		end
-		w.row.Position = UDim2.fromOffset(0, if mine then 0 else n * 11 * k)
+		w.row.Position = UDim2.fromOffset(0, if mine then 0 else n * 13 * k)
 	end
 	local move = at - w.last
 	if move.Magnitude > 60 then
@@ -111,13 +114,20 @@ local function walk(id, x, z)
 			task.delay(LIFE, print.Destroy, print)
 		end
 	end
-	local across = Vector2.new(math.cos(w.angle), math.sin(w.angle)) * (SIDE + 0.6)
+	local across = Vector2.new(math.cos(w.angle), math.sin(w.angle)) * SIDE
 	for foot, s in { [w.a] = -1, [w.b] = 1 } do
 		local f = at + across * s
 		foot.Position, foot.Rotation = UDim2.fromOffset(math.round(f.X * k), math.round(f.Y * k)), math.deg(w.angle)
 	end
-	w.label.Position = UDim2.fromOffset(math.round(at.X * k), math.round((at.Y + 6) * k))
+	w.label.Position = UDim2.fromOffset(math.round(at.X * k), math.round((at.Y + 8) * k))
 end
+-- les cabines (la boutique est déjà dessinée)
+local places = new("Frame", { Name = "Places", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 0 }, feet)
+local function pin(x, z, rx, ry, w, h)
+	local at = onMap(x, z)
+	new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(math.round(at.X) / W, math.round(at.Y) / H), Size = UDim2.fromScale(w / W, h / H), BackgroundTransparency = 1, Image = SHEET, ImageRectOffset = Vector2.new(rx, ry), ImageRectSize = Vector2.new(w, h), ResampleMode = Enum.ResamplerMode.Pixelated }, places)
+end
+for _, at in Cfg.Booths do pin(at.X, at.Z, 656, 16, 16, 16) end
 Ping.OnClientEvent:Connect(function(all)
 	if not on or not revealed then return end
 	local seen = { [player.UserId] = true }
@@ -223,6 +233,6 @@ function Carte.close()
 	gui.Enabled = false
 	for id, w in walkers do drop(w) end
 	table.clear(walkers)
-	for _, x in feet:GetChildren() do if x ~= side then x:Destroy() end end
+	for _, x in feet:GetChildren() do if x ~= side and x ~= places then x:Destroy() end end
 end
 return Carte

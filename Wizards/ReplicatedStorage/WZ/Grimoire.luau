@@ -11,8 +11,10 @@ local player = Players.LocalPlayer
 local PENCIL, FAINT, CREAM = Color3.fromRGB(48, 42, 40), Color3.fromRGB(116, 100, 84), Color3.fromRGB(222, 211, 186)
 local HAND = Font.fromEnum(Enum.Font.IndieFlower)
 HAND.Weight = Enum.FontWeight.Bold
-local W, H, PAGES = 1178, 780, 6
-local LEFT, RIGHT, TOP, WIDE = 132, 660, 92, 386 -- marges tracées sur les pages
+local SHEET = "rbxassetid://70901476977622" -- les cinq livres ouverts (un par section) et la feuille qui tourne
+local BW, BH, U = 354, 222, 3.6 -- le livre en pixels de dessin, et ce que vaut un pixel dans la mise en page
+local W, H, PAGES = 1274, 799, 6
+local LEFT, RIGHT, TOP, WIDE = 126, 682, 78, 400 -- marges tracées sur les pages
 
 local function new(class, props, parent)
 	local x = Instance.new(class)
@@ -37,8 +39,7 @@ local gui = new("ScreenGui", { Name = "Grimoire", ResetOnSpawn = false, IgnoreGu
 local dim = new("TextButton", { Name = "Dim", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(8, 8, 10), BackgroundTransparency = 1, BorderSizePixel = 0, Text = "", AutoButtonColor = false, Modal = true, Selectable = false }, gui)
 local book = new("Frame", { Name = "Book", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1, Active = true }, dim)
 local scale = new("UIScale", {}, book)
-Art.image("book_l", W / 2, {}, book)
-Art.image("book_r", W / 2, { Position = UDim2.fromOffset(W / 2, 0) }, book)
+local cover = new("ImageLabel", { Name = "Cover", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, Image = SHEET, ImageRectSize = Vector2.new(BW, BH), ResampleMode = Enum.ResamplerMode.Pixelated, ZIndex = 0 }, dim)
 local page -- ce qui est écrit ; refait à chaque section, puis séparé en page gauche et page droite
 local halves -- { gauche, droite }
 local leafBox = new("Frame", { Name = "Leaf", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 3 }, book)
@@ -52,10 +53,10 @@ end
 local chosen = 1 -- page de sort choisie
 local current = 1
 -- la feuille qui tourne : des bandes de la vraie page, posées le long d'une feuille courbée vue de face
-local STRIPS, PAGE_W, PAGE_Y, PAGE_H, TURN = 28, 532, 25, 724, 0.5
+local STRIPS, PAGE_W, PAGE_Y, PAGE_H, TURN = 37, 533, 48, 702, 0.5
 local strips = {}
 for i = 1, STRIPS do
-	strips[i] = new("ImageLabel", { BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false, ZIndex = i }, leafBox)
+	strips[i] = new("ImageLabel", { BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false, ZIndex = i, Image = SHEET, ImageRectSize = Vector2.new(4, 195), ResampleMode = Enum.ResamplerMode.Pixelated }, leafBox)
 end
 local shade = new("Frame", { BackgroundColor3 = Color3.fromRGB(30, 20, 14), BorderSizePixel = 0, Visible = false, ZIndex = 0 }, leafBox)
 local function pose(u) -- u : 0 à plat à droite, 1 à plat à gauche
@@ -72,9 +73,7 @@ local function pose(u) -- u : 0 à plat à droite, 1 à plat à gauche
 		local x0, x1 = math.min(xa, xb), math.max(xa, xb)
 		s.Position = UDim2.fromOffset(W / 2 + x0 - 1.5, PAGE_Y + PAGE_H / 2 * (1 - near))
 		s.Size = UDim2.fromOffset(x1 - x0 + 3, PAGE_H * near)
-		s.Image = Art.id(if front then "book_r" else "book_l")
-		s.ImageRectOffset = Vector2.new(if front then (i - 1) * w else W / 2 - i * w, PAGE_Y)
-		s.ImageRectSize = Vector2.new(w, PAGE_H)
+		s.ImageRectOffset = Vector2.new(if front then 356 + (i - 1) * 4 else 508 + 148 - i * 4, 448)
 		local light = if front then 0.7 + 0.3 * math.cos(a) else 0.74 - 0.26 * math.cos(a)
 		s.ImageColor3 = Color3.new(light, light, light)
 		s.ZIndex = if front then i else 2 * STRIPS + i
@@ -104,6 +103,7 @@ local function show(i, still)
 	still = still or i == current or not halves
 	current = i
 	for n, t in TABS do t.mark(n == i) end
+	cover.ImageRectOffset = Vector2.new((i - 1) % 2 * 356, (i - 1) // 2 * 224)
 	local old = halves
 	page = new("Frame", { Name = "Page", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 2 }, book)
 	TABS[i].draw()
@@ -197,13 +197,19 @@ local function talents()
 	end
 end
 
-for i, t in { { "Spells", spells, 1129, 119 }, { "Codex", codex, 1135, 187 }, { "Tarot", tarot, 1135, 254 }, { "Talents", talents, 1132, 322 } } do
-	local a = Art.Images["tab_" .. i]
-	local b = new("ImageButton", { Name = t[1], Image = Art.id("tab_" .. i), Position = UDim2.fromOffset(t[3], t[4]), Size = UDim2.fromOffset(a[2], a[3]), BackgroundTransparency = 1, AutoButtonColor = false, ZIndex = 5 }, book)
-	local label = new("TextLabel", { Position = UDim2.new(1, 14, 0, 0), Size = UDim2.new(0, 120, 1, 0), BackgroundTransparency = 1, FontFace = HAND, Text = t[1], TextSize = 33, TextColor3 = CREAM, TextXAlignment = Enum.TextXAlignment.Left }, b)
+-- les gens : vide tant qu'aucun personnage n'existe
+local function people()
+	title(page, LEFT, "People")
+	write(page, "Who you meet, and what they think of you.", LEFT, TOP + 78, 33, { Size = UDim2.fromOffset(WIDE, 120), TextWrapped = true })
+	write(page, "Nobody yet.", LEFT, TOP + 210, 33, { TextColor3 = FAINT })
+end
+
+-- les onglets sont dessinés sur le livre : ici, seulement la zone à cliquer et le nom
+for i, t in { { "Spells", spells }, { "Codex", codex }, { "Tarot", tarot }, { "Talents", talents }, { "People", people } } do
+	local b = new("TextButton", { Name = t[1], Text = "", Position = UDim2.fromOffset(316 * U, (10 + 23 * i) * U), Size = UDim2.fromOffset(38 * U, 19 * U), BackgroundTransparency = 1, AutoButtonColor = false, ZIndex = 5 }, book)
+	local label = new("TextLabel", { Position = UDim2.new(1, 10, 0, 0), Size = UDim2.new(0, 120, 1, 0), BackgroundTransparency = 1, FontFace = HAND, Text = t[1], TextSize = 33, TextColor3 = CREAM, TextXAlignment = Enum.TextXAlignment.Left }, b)
 	local function pull(on)
-		TweenService:Create(b, TweenInfo.new(0.12), { Size = UDim2.fromOffset(a[2] * (if on then 1.35 else 1), a[3]) }):Play()
-		label.TextTransparency = if on then 0 else 0.45
+		TweenService:Create(label, TweenInfo.new(0.12), { TextTransparency = if on then 0 else 0.45, Position = UDim2.new(1, if on then 18 else 10, 0, 0) }):Play()
 	end
 	b.MouseEnter:Connect(function() pull(true) end)
 	b.MouseLeave:Connect(function() pull(current == i) end)
@@ -220,7 +226,10 @@ Art.guard(gui)
 local Grimoire = {}
 local function fit()
 	local vp = workspace.CurrentCamera.ViewportSize
-	return math.min(vp.Y * 0.86 / H, vp.X * 0.9 / (W + 300))
+	local k = math.min(vp.Y * 0.94 / BH, vp.X * 0.96 / (BW + 76))
+	if k > 2 then k = math.floor(k) end -- un pixel de dessin = un nombre entier de pixels d'écran
+	cover.Size = UDim2.fromOffset(BW * k, BH * k)
+	return k / U
 end
 workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function() scale.Scale = fit() end)
 local on = false
@@ -231,8 +240,10 @@ function Grimoire.open()
 	gui.Enabled = true
 	scale.Scale = fit()
 	show(current, true)
-	scale.Scale = fit() * 0.9
-	TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = fit() }):Play()
+	for _, x in { cover, book } do
+		x.Position = UDim2.new(0.5, 0, 0.5, 26)
+		TweenService:Create(x, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0.5, 0.5) }):Play()
+	end
 	TweenService:Create(dim, TweenInfo.new(0.18), { BackgroundTransparency = 0.45 }):Play()
 	if UserInputService.GamepadEnabled and not UserInputService.MouseEnabled then GuiService.SelectedObject = TABS[current].b end
 end

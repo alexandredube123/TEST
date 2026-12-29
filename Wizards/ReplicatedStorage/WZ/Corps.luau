@@ -15,7 +15,7 @@ local PI = math.pi
 local FADE = {
 	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Critical = 0.1, Clash = 0.1, CastCrucio = 0.08, CrucioHold = 0.12, CastSectum = 0.08, Agony = 0.09, Door = 0.1, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, BookOpen = 0.12, BookRead = 0.12, BookClose = 0.1, MapOpen = 0.12, MapRead = 0.12, MapClose = 0.1, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
 	Slide = 0.13, SlideJump = 0.11, Vault = 0.13, Mantle = 0.12, WallUp = 0.07, Climb = 0.15, WallRunLeft = 0.16, WallRunRight = 0.16,
-	SmokeIn = 0.08, SmokeOut = 0.05, DodgeL = 0.08, DodgeR = 0.08, DodgeB = 0.08, DodgeF = 0.08, Roll = 0.07, RollB = 0.07, RollL = 0.07, RollR = 0.07,
+	SmokeIn = 0.08, SmokeOut = 0.05, DodgeL = 0.08, DodgeR = 0.08, DodgeB = 0.08, DodgeF = 0.08, Roll = 0.12, RollB = 0.12, RollL = 0.12, RollR = 0.12,
 }
 local PLANTED = { Agony = true, Clash = true, Slide = true, SlideJump = true, Vault = true, Mantle = true, WallUp = true, Climb = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, SmokeOut = true, DodgeL = true, DodgeR = true, DodgeB = true, DodgeF = true, Roll = true, RollB = true, RollL = true, RollR = true } -- les jambes viennent du clip
 local FREE_LEGS = { WallUp = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, Roll = true, RollB = true, RollL = true, RollR = true } -- acrobaties : elles suivent le torse exactement
@@ -205,6 +205,24 @@ local function airborne(rig)
 		return s == Enum.HumanoidStateType.Jumping or s == Enum.HumanoidStateType.Freefall
 	end
 	return math.abs(rig.root.AssemblyLinearVelocity.Y) > 6
+end
+
+-- place du combiné contre l'oreille gauche, dans le repère de la tête
+local EAR_UP = Vector3.new(-0.1, 0.84, 0.54).Unit
+local EAR_IN = (Vector3.new(1, 0.05, 0.12) - EAR_UP * Vector3.new(1, 0.05, 0.12):Dot(EAR_UP)).Unit
+local EAR = CFrame.fromMatrix(Vector3.new(-0.64, 0.05, 0.02) - EAR_UP * 0.55 - EAR_IN * 0.2, EAR_UP:Cross(EAR_IN), EAR_UP, EAR_IN)
+-- part : le combiné pris, ou nil pour le reposer
+function Corps.phone(char, part)
+	task.spawn(function()
+		local rig = rigs[char]
+		for _ = 1, 20 do
+			if rig then break end
+			task.wait(0.1)
+			rig = rigs[char]
+		end
+		if not rig then return end
+		if part then rig.phone, rig.phoneT = { part = part, on = true }, 0 elseif rig.phone then rig.phone.on = false end
+	end)
 end
 
 -- rejoue l'impulsion du saut (saut depuis un mur)
@@ -536,6 +554,31 @@ local function step(rig, dt)
 				rig.mapWand = nil
 			end
 			wand.Transparency, thigh.Transparency = if hold then 0 else 1, if hold then 1 else 0
+		end
+	end
+
+	-- le téléphone : la main va au combiné, puis le porte à l'oreille (et l'inverse pour raccrocher)
+	local phone = rig.phone
+	if phone and pose["Left Arm"] then
+		rig.phoneT = math.clamp((rig.phoneT or 0) + (if phone.on then dt else -dt * 1.3), 0, 0.8)
+		local t = rig.phoneT
+		local reach, up = ramp(0, 0.3, t), ramp(0.32, 0.8, t)
+		local rootAt = root.CFrame * rootMotor.C0 * pose.Torso * rootMotor.C1:Inverse()
+		local neckAt = rootAt * neck.C0 * pose.Head * neck.C1:Inverse()
+		local rest = phone.part:GetAttribute("Repos")
+		local held = rest:Lerp(neckAt * EAR, up) + Vector3.new(0, 0.12 * math.sin(PI * up), 0)
+		phone.part.CFrame = held
+		local shoulder = Vector3.new(-1.4, 0.55, -0.05):Lerp(Vector3.new(-1.52, 0.44, 0.1), up) -- le coude s'écarte, la main reste sur le manche
+		local goal = rootAt:PointToObjectSpace((held * CFrame.new(0, -0.05, -0.1)).Position)
+		local way = (goal - shoulder).Unit
+		local axis = Vector3.new(0, -1, 0):Cross(way)
+		local turn = CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(-way.Y, -1, 1)))
+		local arm = CFrame.new(shoulder + way * 0.5) * turn
+		local motor = motors["Left Arm"]
+		pose["Left Arm"] = pose["Left Arm"]:Lerp(motor.C0:Inverse() * arm * motor.C1, reach)
+		if t <= 0 and not phone.on then
+			phone.part.CFrame = rest
+			rig.phone = nil
 		end
 	end
 

@@ -619,6 +619,7 @@ function M.dodge(s)
 	s.dodgeName = dodgeName(dir, look)
 	play(s, s.dodgeName)
 	s.dodgeCam = look
+	s.push = dir
 	s.dir, s.look, s.moveAt, s.dodgeFrom = dir, look, now, math.max(0, (s.root.AssemblyLinearVelocity * FLAT):Dot(dir))
 	Son.Puff(s.root.Position - UP * 2.8, -dir, 5)
 	Combat:FireServer("Dodge")
@@ -673,7 +674,9 @@ function M.roll(s)
 	s.hum.AutoRotate = false
 	s.rollName = ROLL[dodgeName(dir, Decor.Flat(workspace.CurrentCamera.CFrame.LookVector) or s.root.CFrame.LookVector)]
 	play(s, s.rollName)
-	s.dir, s.moveAt = dir, now
+	s.dir, s.moveAt, s.rollFrom = dir, now, math.max(flatSpeed(s), 14)
+	s.push = dir -- sans attendre l'image suivante : sinon il s'arrête net entre l'esquive et la roulade
+	s.hum.WalkSpeed = s.rollFrom
 	s.dodgeReady = now + R.cooldown
 	s.enterCombat()
 	Son.Play("Slide", s.root, 1.25)
@@ -687,10 +690,11 @@ local function stepRoll(s, dt)
 	if want then s.dir = turnToward(s.dir, want, math.rad(R.steer) * dt) end
 	s.push = s.dir
 	-- il plonge d'un coup, garde sa vitesse sur le dos, puis la rend à la course en se relevant
-	local x = math.clamp((t - R.time * 0.62) / (R.time * 0.38), 0, 1)
+	local x = math.clamp((t - R.time * 0.5) / (R.time * 0.5), 0, 1)
 	local last = if want then Cfg.Walk.sprint * 0.8 else 9
-	s.hum.WalkSpeed = R.speed + (last - R.speed) * x * x
-	s.root.CFrame = s.root.CFrame:Lerp(CFrame.lookAlong(s.root.Position, rollLook(s.rollName, s.dir)), 1 - math.exp(-30 * dt))
+	local up = 1 - (1 - math.clamp(t / 0.12, 0, 1)) ^ 2
+	s.hum.WalkSpeed = if t < 0.12 then s.rollFrom + (R.speed - s.rollFrom) * up else R.speed + (last - R.speed) * x * x
+	s.root.CFrame = s.root.CFrame:Lerp(CFrame.lookAlong(s.root.Position, rollLook(s.rollName, s.dir)), 1 - math.exp(-16 * dt))
 	s.root.AssemblyAngularVelocity = Vector3.zero
 	if t > R.time then
 		if want then stop(s) end
@@ -841,7 +845,7 @@ function M.bind(ctx, current)
 	RunService.RenderStepped:Connect(function(dt)
 		if not me then return end
 		local k = 1 - math.exp(-9 * dt)
-		drop += ((if me.move == "Slide" then -1.5 elseif me.move == "Roll" then -1.1 elseif me.move == "Dodge" then -0.3 else 0) - drop) * k
+		drop += ((if me.move == "Slide" then -1.5 elseif me.move == "Roll" then -0.7 elseif me.move == "Dodge" then -0.3 else 0) - drop) * k
 		roll += ((if me.move == "WallRun" then side * P.WallRun.tilt else 0) - roll) * k
 		fov += (math.clamp((flatSpeed(me) - 14) * 0.5, 0, if me.move == "Smoke" then 18 else 11) - fov) * k * 0.6
 		me.hum.CameraOffset = Vector3.new(0, drop, 0)
