@@ -73,7 +73,7 @@ local function lineage(s)
 	end
 end
 
-local release -- lâche la victime de Crucio (plus bas)
+local release -- lâche la victime de Crucio, ou baisse le bouclier (plus bas)
 local function register(char, player)
 	local hum = char:WaitForChild("Humanoid", 10)
 	local root = char:WaitForChild("HumanoidRootPart", 10)
@@ -120,6 +120,7 @@ local function stun(s, kind, now)
 	s.stun, s.daze = math.max(s.stun, now + t.freeze), math.max(s.daze, now + t.daze)
 	s.pending, s.parryUntil = nil, 0
 	release(s)
+	if s.char:GetAttribute("Travel") then return end -- en route dans le téléphone
 	if s.char:GetAttribute("Smoke") then s.char:SetAttribute("Smoke", nil) end -- un sort reçu le fait sortir de la fumée
 	s.char:SetAttribute("StunKind", kind)
 	s.char:SetAttribute("Stun", (s.char:GetAttribute("Stun") or 0) + 1)
@@ -154,6 +155,7 @@ end
 local function disarm(s, dir, t)
 	if not s.armed then return end
 	s.armed, s.parryUntil = false, 0
+	s.char:SetAttribute("Lumos", nil)
 	local char, mark = s.char, {}
 	s.lost = mark
 	local wand = char:FindFirstChild("Wand")
@@ -169,7 +171,15 @@ local function disarm(s, dir, t)
 end
 
 ---------------------------------------------------------------- Crucio : tant que la touche est tenue, la victime est prise
+local function lower(s, broken)
+	if not s.shield then return end
+	s.shield = nil
+	s.busy, s.spent = os.clock() + 0.15, os.clock()
+	if broken then s.ready.Protego = os.clock() + Cfg.Spells.Protego.shield.broken end
+	if s.char.Parent then s.char:SetAttribute("Shield", nil) end
+end
 function release(s)
+	lower(s)
 	local h = s.hold
 	if not h then return end
 	s.hold = nil
@@ -235,8 +245,40 @@ local function stepWound(s, now, dt)
 	end
 end
 
+---------------------------------------------------------------- Protego : tant que la touche est tenue, rien ne passe par devant
+local PRO = Cfg.Spells.Protego
+local function raise(s, now)
+	if not s.armed or s.hold or s.clash or s.shield or s.char:GetAttribute("Smoke") or s.stun > now or s.daze > now + 0.05 or now < s.busy - 0.08 then return end
+	if now < (s.ready.Protego or 0) - 0.15 or s.mana < PRO.mana then return end
+	s.ready.Protego = now + PRO.cooldown
+	s.mana -= PRO.mana
+	s.pending, s.spent, s.keep, s.shield = nil, now, true, { t = now }
+	s.char:SetAttribute("Shield", true)
+end
+local function stepShield(s, now, dt)
+	local m = PRO.shield
+	s.mana, s.spent, s.busy = math.max(0, s.mana - m.drain * dt), now, now + 0.1
+	if s.mana <= 0 or now - s.shield.t > m.time or not s.armed or (not s.keep and now - s.shield.t > m.short) then lower(s) end
+end
+-- le sort s'écrase sur le bouclier ; un critique le brise
+local function absorb(i, p, s, pos, now)
+	local m = Cfg.M1[p.idx]
+	s.mana = math.max(0, s.mana - p.dmg * PRO.shield.tax)
+	local broken = m.heavy ~= nil or s.mana <= 0
+	FX:FireAllClients("ShieldHit", s.char, pos, broken)
+	finish(i, p, pos, -p.dir, "Fade")
+	if broken then
+		lower(s, true)
+		stun(s, "Parried", now)
+	end
+end
+local function shielded(s, p) return s.shield ~= nil and p.dir:Dot(s.root.CFrame.LookVector) < 0.25 end
+
+local together -- deux sorts lancés en même temps (plus bas)
 local function hitBody(i, p, s, pos, normal, now)
-	if now <= s.parryUntil and p.dir:Dot(s.root.CFrame.LookVector) < -0.2 then
+	if shielded(s, p) then return absorb(i, p, s, pos, now) end
+	if together(i, p, s, pos, now) then return end
+	if not Cfg.M1[p.idx].heavy and now <= s.parryUntil and p.dir:Dot(s.root.CFrame.LookVector) < -0.2 then
 		return deflect(p, s, pos, now)
 	end
 	local m = Cfg.M1[p.idx]
@@ -268,7 +310,7 @@ local function fire(s, idx, origin, dir, id, n)
 	params.FilterDescendantsInstances = { s.char }
 	local p = {
 		id = id, idx = idx, owner = s, dir = dir, pos = origin, born = os.clock(),
-		speed = m.speed, dmg = m.dmg * s.power, radius = m.radius, params = params, life = m.life or Cfg.Life, n = n,
+		speed = m.speed, dmg = m.dmg * s.power, radius = m.radius, params = params, life = m.life or Cfg.Life, n = n, began = s.pendingT,
 	}
 	table.insert(shots, p)
 	FX:FireAllClients("Shot", id, idx, origin, dir, s.char, n)
@@ -284,7 +326,7 @@ end
 
 -- spell : nom d'un sort de Cfg.Spells, ou rien pour un M1
 local function begin(s, now, spell)
-	if not s.armed or s.hold or s.clash or s.char:GetAttribute("Smoke") or s.stun > now or s.daze > now + 0.05 or now < s.busy - 0.08 then return end
+	if not s.armed or s.shield or s.hold or s.clash or s.char:GetAttribute("Smoke") or s.stun > now or s.daze > now + 0.05 or now < s.busy - 0.08 then return end
 	local cost = if spell then Cfg.Spells[spell].mana else MANA.m1
 	if s.mana < cost then return end
 	if spell then
@@ -300,7 +342,7 @@ local function begin(s, now, spell)
 	if quick then FX:FireAllClients("Charge", s.char, Cfg.M1[idx].cast / pace) end
 	s.mana -= cost
 	s.spent = now
-	s.pending = { idx = idx, t = now, n = 1 }
+	s.pending, s.pendingT = { idx = idx, t = now, n = 1 }, now
 	s.keep = spell ~= nil and Cfg.Spells[spell].hold ~= nil -- jusqu'à ce que le client dise que la touche est relâchée
 	return idx
 end
@@ -333,7 +375,7 @@ function cutClash(c) endClash(c, nil, os.clock()) end
 local function startClash(p, q, now)
 	local a, b = p.owner, q.owner
 	serial += 1
-	local c = { id = "c" .. serial, a = a, b = b, p = p, q = q, x = 0.5, t = now, used = { [a] = {}, [b] = {} }, beat = 1 }
+	local c = { id = "c" .. serial, a = a, b = b, p = p, q = q, x = 0.5, t = now, said = 0, clicks = { [a] = {}, [b] = {} } }
 	clashes[c.id] = c
 	for _, s in { a, b } do
 		local foe = if s == a then b else a
@@ -346,36 +388,42 @@ local function startClash(p, q, now)
 	end
 	FX:FireAllClients("Clash", c.id, a.char, b.char, p.idx, q.idx)
 end
--- x va vers 1 quand « a » gagne
-local function shove(c, s, quality)
-	c.x += CL.push[quality] * (if s == c.a then 1 else -1)
-	FX:FireAllClients("ClashPush", c.id, c.x, s.char, quality)
-end
--- le client dit quel temps il a joué et son écart. Le serveur vérifie que ce temps est bien maintenant, et une seule fois
-function push(s, beat, gap, now)
+-- un clic de plus : x va vers 1 quand « a » gagne. Les clics trop rapides pour une main ne comptent pas
+function push(s, now)
 	local c = s.clash
-	if type(beat) ~= "number" or type(gap) ~= "number" or gap ~= gap or not CL.beats[beat] or c.used[s][beat] then return end
-	local late = now - c.t - CL.beats[beat]
-	if late < -0.4 or late > 0.75 then return end
-	c.used[s][beat] = true
-	gap = math.abs(gap)
-	shove(c, s, if gap <= CL.perfect then "perfect" elseif gap <= CL.good then "good" else "miss")
+	local l = c.clicks[s]
+	while l[1] and now - l[1] > 1 do table.remove(l, 1) end
+	if #l >= CL.fastest or (l[#l] and now - l[#l] < 0.035) then return end
+	table.insert(l, now)
+	c.x += CL.step * (if s == c.a then 1 else -1)
+	c.last = s
 end
 local function stepClash(c, now)
 	local a, b = c.a, c.b
 	a.stun, b.stun = now + 0.2, now + 0.2
 	if states[a.char] ~= a or states[b.char] ~= b or (a.root.Position - b.root.Position).Magnitude > CL.far + 15 then return endClash(c, nil, now) end
-	local at = CL.beats[c.beat]
-	if at and now - c.t >= at then -- les mannequins jouent aussi, plus ou moins bien
-		c.beat += 1
-		for _, s in { a, b } do
-			local r = math.random()
-			if not s.player and r < 0.72 then shove(c, s, if r < 0.2 then "perfect" elseif r < 0.6 then "good" else "miss") end
+	for _, s in { a, b } do -- les mannequins cliquent aussi, à peu près comme quelqu'un
+		if not s.player and now > (s.nextClick or 0) then
+			s.nextClick = now + 0.13 + math.random() * 0.12
+			push(s, now)
 		end
+	end
+	if now - c.said > 0.07 and c.last then
+		FX:FireAllClients("ClashPush", c.id, c.x, c.last.char)
+		c.said, c.last = now, nil
 	end
 	if c.x >= 1 then endClash(c, a, now)
 	elseif c.x <= 0 then endClash(c, b, now)
 	elseif now - c.t > CL.time then endClash(c, if math.abs(c.x - 0.5) < CL.tie then nil elseif c.x > 0.5 then a else b, now) end
+end
+-- il est touché pendant qu'il lançait lui aussi un sort vers l'autre : les deux partent en même temps, donc clash
+function together(i, p, s, pos, now)
+	local q, o = s.pending, p.owner
+	if not Cfg.Later.Clash or type(p.idx) ~= "string" or not q or type(q.idx) ~= "string" or p.parried or math.abs((p.began or 0) - q.t) > CL.together then return false end
+	if s.clash or o.clash or states[o.char] ~= o or o.stun > now or s.stun > now or now < s.dodgeUntil or p.dir:Dot(s.root.CFrame.LookVector) > -0.4 or (o.root.Position - s.root.Position).Magnitude < CL.near then return false end
+	finish(i, p, pos, -p.dir, "Fade")
+	startClash(p, { idx = q.idx, owner = s, dmg = Cfg.M1[q.idx].dmg * s.power }, now)
+	return true
 end
 -- deux vrais sorts qui se croisent de face : clash. Déjà dévié ou trop près : ils s'annulent. Les M1 passent toujours
 local function meet(dt, now)
@@ -404,18 +452,34 @@ local function meet(dt, now)
 	end
 end
 
+-- Lumos : allumer, éteindre
+local function light(s, now)
+	local m = Cfg.Spells.Lumos
+	if not s.armed or s.stun > now or now < (s.ready.Lumos or 0) - 0.1 or s.char:GetAttribute("Smoke") then return end
+	s.ready.Lumos = now + m.cooldown
+	if s.char:GetAttribute("Lumos") then
+		s.char:SetAttribute("Lumos", nil)
+	elseif s.mana >= m.mana then
+		s.mana, s.spent = s.mana - m.mana, now
+		s.char:SetAttribute("Lumos", true)
+	end
+end
 Combat.OnServerEvent:Connect(function(player, what, a, b, c)
 	local s = player.Character and states[player.Character]
 	if not s then return end
 	local now = os.clock()
 	if s.clash then
-		if what == "Push" then push(s, a, b, now) end
+		if what == "Push" then push(s, now) end
 		return
 	end
 	if what == "Attack" then
 		begin(s, now)
 	elseif what == "Cast" then
-		if type(a) == "string" and Cfg.Spells[a] and (a == "Critical" or table.find(Cfg.Slots, a)) then begin(s, now, a) end
+		if a == "Protego" then
+			raise(s, now)
+		elseif a == "Lumos" then
+			light(s, now)
+		elseif type(a) == "string" and Cfg.Spells[a] and (a == "Critical" or table.find(Cfg.Slots, a)) then begin(s, now, a) end
 	elseif what == "Release" then
 		s.keep = false
 	elseif what == "Fire" then
@@ -455,6 +519,7 @@ Combat.OnServerEvent:Connect(function(player, what, a, b, c)
 		if type(a) ~= "boolean" or s.armed == a or s.busy > now or s.lost then return end
 		s.armed = a
 		s.char:SetAttribute("Armed", a)
+		if not a then s.char:SetAttribute("Lumos", nil) end
 		-- elle passe de la hanche à la main quand la main l'attrape, et l'inverse
 		task.delay(if a then Cfg.DrawAt else Cfg.SheatheAt, function()
 			local w, hip = s.char:FindFirstChild("Wand"), s.char:FindFirstChild("WandHip")
@@ -467,6 +532,7 @@ end)
 RunService.PreSimulation:Connect(function(dt)
 	local now = os.clock()
 	for _, s in states do
+		if s.shield then stepShield(s, now, dt) end
 		if s.hold then stepHold(s, now, dt) end
 		if s.bleed then stepWound(s, now, dt) end
 	end
@@ -481,7 +547,17 @@ RunService.PreSimulation:Connect(function(dt)
 		-- 1) zone de parade devant chaque joueur qui vient de parer
 		for _, s in states do
 			if s.auto and s ~= p.owner then s.auto(p, a, now) end
-			if now <= s.parryUntil and s ~= p.owner then
+			if s ~= p.owner and shielded(s, p) then
+				local c, ab, R = s.root.Position + Vector3.new(0, 0.3, 0), b - a, PRO.shield.radius + (Cfg.M1[p.idx].heavy or 0) * 0.5
+				local near = a + ab * math.clamp((c - a):Dot(ab) / ab:Dot(ab), 0, 1)
+				if (near - c).Magnitude < R then
+					used = true
+					local out = a - c
+					absorb(i, p, s, if out.Magnitude > 0.1 then c + out.Unit * PRO.shield.radius else a, now)
+					break
+				end
+			end
+			if now <= s.parryUntil and s ~= p.owner and not Cfg.M1[p.idx].heavy then
 				local cf = s.root.CFrame
 				local n = cf.LookVector
 				local c = cf.Position + n * G.forward + Vector3.new(0, 0.3, 0)
@@ -510,6 +586,23 @@ RunService.PreSimulation:Connect(function(dt)
 				if math.abs(to:Dot(edge.RightVector)) < blade.width / 2 + 0.8 and math.abs(to:Dot(edge.UpVector)) < 2.2 then
 					used = true
 					hitBody(i, p, s, s.root.Position + Vector3.new(0, 0.4, 0) - p.dir * 0.6, -p.dir, now)
+					break
+				end
+			end
+			if used then continue end
+		end
+		-- 1 ter) le critique est gros : il touche tout corps qu'il frôle
+		local heavy = Cfg.M1[p.idx].heavy
+		if heavy then
+			local ab = b - a
+			for _, s in states do
+				if s == p.owner or now < s.dodgeUntil then continue end
+				local at = s.root.Position
+				local near = a + ab * math.clamp((at - a):Dot(ab) / ab:Dot(ab), 0, 1)
+				local gap = near - at
+				if (gap * Vector3.new(1, 0, 1)).Magnitude < heavy and math.abs(gap.Y) < heavy + 1.6 then
+					used = true
+					hitBody(i, p, s, at + Vector3.new(0, 0.4, 0) - p.dir * 0.8, -p.dir, now)
 					break
 				end
 			end

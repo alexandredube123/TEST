@@ -50,7 +50,7 @@ end
 local function setSpeed()
 	if not me then return end
 	local now, w = os.clock(), Cfg.Walk
-	me.base = if me.agony or me.clash then 0 elseif me.channel or now < me.stun then w.stun elseif now < me.parrying then w.parry elseif now < me.busy then w.attack elseif me.sprint and not me.book then w.sprint else w.base
+	me.base = if me.agony or me.clash then 0 elseif me.channel or now < me.stun then w.stun elseif now < me.parrying or me.shield then w.parry elseif now < me.busy then w.attack elseif me.sprint and not me.book then w.sprint else w.base
 end
 
 -- attaque, sort, parade ou esquive : stance de combat pendant quelques secondes, puis retour au repos
@@ -75,8 +75,7 @@ end
 
 -- pendant un clash, le clic pousse au lieu d'attaquer
 local function pushClash()
-	local beat, gap = Duel.press()
-	if beat then Combat:FireServer("Push", beat, gap) end
+	if Duel.press() then Combat:FireServer("Push") end
 end
 function attack()
 	local now = os.clock()
@@ -99,6 +98,36 @@ function attack()
 	Combat:FireServer("Attack")
 	launch(me.combo, "M1_" .. me.combo, now)
 end
+-- Protego : le bouclier tient tant que la touche est tenue. C'est le serveur qui le baisse
+local function unshield()
+	local s = me
+	if not s or not s.shield then return end
+	s.shield, s.held = nil, nil
+	if s.busy == math.huge then s.busy = os.clock() + 0.15 end
+	s.face = os.clock() + 0.3
+	s.tr.CastProtego:Stop(0.12)
+	s.tr.ProtegoHold:Stop(0.16)
+	enterCombat()
+	setSpeed()
+	task.delay(0.17, function() if me == s then setSpeed() end end)
+end
+local function shield(slot, now)
+	local s, mark = me, {}
+	s.shield, s.held, s.busy, s.queued, s.last = mark, slot, math.huge, false, s.last + 1e-4
+	enterCombat()
+	if s.cur then s.cur:Stop(0.06) end
+	if s.react then s.react:Stop(0.05) end
+	s.cur = s.tr.ProtegoHold
+	s.tr.CastProtego:Play(0.04)
+	setSpeed()
+	Combat:FireServer("Cast", "Protego")
+	task.delay(0.34, function()
+		if me == s and s.shield == mark then s.tr.ProtegoHold:Play(0.05) end
+	end)
+	task.delay(0.6, function() -- le serveur a refusé
+		if me == s and s.shield == mark and not s.char:GetAttribute("Shield") then unshield() end
+	end)
+end
 -- sort du grimoire : comme une attaque, avec son coût et son délai
 local function cast(slot, name)
 	local now = os.clock()
@@ -113,6 +142,15 @@ local function cast(slot, name)
 	if not m or not me or not me.armed or me.book or me.move or now < me.ready or now < me.stun or now < me.daze or now < me.parrying or now < me.busy or me.hum.Health <= 0 then return end
 	if now < (me.cool[name] or 0) or (me.char:GetAttribute("Mana") or 0) < m.mana then return end
 	me.cool[name] = now + m.cooldown
+	if m.shield then return shield(slot, now) end
+	if m.light then
+		Combat:FireServer("Cast", name)
+		if not me.char:GetAttribute("Lumos") then
+			me.busy, me.last, me.queued = now + m.len, me.last + 1e-4, false
+			me.tr.CastLumos:Play(0.08)
+		end
+		return
+	end
 	me.held = if m.hold then slot else nil
 	Combat:FireServer("Cast", name)
 	launch(name, m.anim, now, if quick then m.quick else 1)
@@ -337,6 +375,9 @@ local function onChar(char)
 	char:GetAttributeChangedSignal("Disarmed"):Connect(function()
 		s.armed = not char:GetAttribute("Disarmed")
 	end)
+	char:GetAttributeChangedSignal("Shield"):Connect(function()
+		if me == s and not char:GetAttribute("Shield") then unshield() end
+	end)
 	-- victime de Crucio : plus aucun contrôle tant que ça dure
 	char:GetAttributeChangedSignal("Agony"):Connect(function()
 		local on = char:GetAttribute("Agony") == true
@@ -391,6 +432,7 @@ FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f, g, h)
 		Spell.clash(a, b, c, d, e)
 		if me and (b == me.char or c == me.char) then
 			local s = me
+			unshield()
 			s.clash, s.channel, s.held, s.queued, s.last = a, if b == s.char then c else b, nil, false, s.last + 1e-4
 			s.stun, s.busy = math.huge, math.huge -- plus rien d'autre à faire que pousser
 			s.hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
@@ -399,14 +441,13 @@ FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f, g, h)
 			s.tr.Clash:Play(0.08)
 			enterCombat()
 			setSpeed()
-			Duel.start(b == s.char)
+			Duel.start(b == s.char, d, e)
 		end
 	elseif what == "ClashPush" then
-		Spell.push(a, b, d ~= "miss")
+		Spell.push(a, b, true)
 		if me and me.clash == a then
 			Duel.move(b)
-			if c == me.char then Duel.judge(d) end
-			shake = math.max(shake, if d == "perfect" then 0.9 elseif d == "good" then 0.5 else 0.2)
+			shake = math.max(shake, 0.4)
 		end
 	elseif what == "ClashEnd" then
 		Spell.unclash(a, b, c)
@@ -432,6 +473,10 @@ FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f, g, h)
 		end
 	elseif what == "End" then
 		Spell.stop(a, b, c, d, e, f, g)
+		if d == "Heavy" and me then shake = math.max(shake, 1.6 * math.clamp(1 - (b - me.root.Position).Magnitude / 60, 0, 1)) end
+	elseif what == "ShieldHit" then
+		Spell.shieldHit(a, b, c)
+		if me and a == me.char then shake = math.max(shake, if c then 1.3 else 0.5) end
 	elseif what == "Hold" then
 		Spell.hold(a, b)
 		if me and a == me.char then channel(b) end
