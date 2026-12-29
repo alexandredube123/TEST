@@ -39,7 +39,9 @@ local book = new("Frame", { Name = "Book", AnchorPoint = Vector2.new(0.5, 0.5), 
 local scale = new("UIScale", {}, book)
 Art.image("book_l", W / 2, {}, book)
 Art.image("book_r", W / 2, { Position = UDim2.fromOffset(W / 2, 0) }, book)
-local page = new("Frame", { Name = "Page", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 2 }, book)
+local page -- ce qui est écrit ; refait à chaque section, puis séparé en page gauche et page droite
+local halves -- { gauche, droite }
+local leafBox = new("Frame", { Name = "Leaf", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 3 }, book)
 
 local TABS = {}
 -- une page qui tourne : entendu par les autres aussi près de lui, comme un vrai livre
@@ -49,11 +51,85 @@ local function turn()
 end
 local chosen = 1 -- page de sort choisie
 local current = 1
-local function show(i)
+-- la feuille qui tourne : des bandes de la vraie page, posées le long d'une feuille courbée vue de face
+local STRIPS, PAGE_W, PAGE_Y, PAGE_H, TURN = 28, 532, 25, 724, 0.5
+local strips = {}
+for i = 1, STRIPS do
+	strips[i] = new("ImageLabel", { BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false, ZIndex = i }, leafBox)
+end
+local shade = new("Frame", { BackgroundColor3 = Color3.fromRGB(30, 20, 14), BorderSizePixel = 0, Visible = false, ZIndex = 0 }, leafBox)
+local function pose(u) -- u : 0 à plat à droite, 1 à plat à gauche
+	local angle = math.pi * u
+	local x, z = 0, 0
+	local w = PAGE_W / STRIPS
+	for i, s in strips do
+		-- la feuille plie : le bord traîne derrière le reste
+		local a = math.clamp(angle - math.sin(angle) * 1.15 * ((i - 0.5) / STRIPS - 0.25), 0, math.pi)
+		local nx, nz = x + math.cos(a) * w, z + math.sin(a) * w
+		local front = nx >= x
+		local near = 1 + (z + nz) / 2 / 2600 -- plus près de l'oeil : un peu plus grand
+		local xa, xb = x * (1 + z / 2600), nx * (1 + nz / 2600)
+		local x0, x1 = math.min(xa, xb), math.max(xa, xb)
+		s.Position = UDim2.fromOffset(W / 2 + x0 - 1.5, PAGE_Y + PAGE_H / 2 * (1 - near))
+		s.Size = UDim2.fromOffset(x1 - x0 + 3, PAGE_H * near)
+		s.Image = Art.id(if front then "book_r" else "book_l")
+		s.ImageRectOffset = Vector2.new(if front then (i - 1) * w else W / 2 - i * w, PAGE_Y)
+		s.ImageRectSize = Vector2.new(w, PAGE_H)
+		local light = if front then 0.7 + 0.3 * math.cos(a) else 0.74 - 0.26 * math.cos(a)
+		s.ImageColor3 = Color3.new(light, light, light)
+		s.ZIndex = if front then i else 2 * STRIPS + i
+		x, z = nx, nz
+	end
+	local reach = x * 1.12
+	shade.Position = UDim2.fromOffset(W / 2 + math.min(reach, 0), PAGE_Y)
+	shade.Size = UDim2.fromOffset(math.abs(reach), PAGE_H)
+	shade.BackgroundTransparency = 1 - 0.28 * math.sin(angle)
+end
+local function visible(on)
+	for _, s in strips do s.Visible = on end
+	shade.Visible = on
+end
+local flip -- la page en train de tourner
+local function land()
+	if not flip then return end
+	flip.loop:Disconnect()
+	for _, x in flip.old do x:Destroy() end
+	flip = nil
+	visible(false)
+	for _, x in halves do x.Visible = true end
+end
+local function show(i, still)
+	land()
+	local dir = if i > current then 1 else -1
+	still = still or i == current or not halves
 	current = i
-	page:ClearAllChildren()
 	for n, t in TABS do t.mark(n == i) end
+	local old = halves
+	page = new("Frame", { Name = "Page", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 2 }, book)
 	TABS[i].draw()
+	local right = new("Frame", { Name = "PageRight", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 2 }, book)
+	for _, x in page:GetChildren() do
+		if x:IsA("GuiObject") and x.Position.X.Offset >= W / 2 then x.Parent = right end
+	end
+	halves = { page, right }
+	if still then
+		for _, x in old or {} do x:Destroy() end
+		return
+	end
+	-- sous la feuille : la nouvelle page du côté qu'elle quitte, l'ancienne du côté où elle va se poser
+	local leave, arrive = if dir == 1 then 2 else 1, if dir == 1 then 1 else 2
+	old[leave].Visible = false
+	halves[arrive].Visible = false
+	pose(if dir == 1 then 0 else 1)
+	visible(true)
+	local t = 0
+	flip = { old = old }
+	flip.loop = game:GetService("RunService").RenderStepped:Connect(function(dt)
+		t += dt / TURN
+		if t >= 1 then return land() end
+		local u = t * t * (3 - 2 * t)
+		pose(if dir == 1 then u else 1 - u)
+	end)
 end
 
 local function spells()
@@ -74,7 +150,7 @@ local function spells()
 			b.Activated:Connect(function()
 				if chosen ~= i then turn() end
 				chosen = i
-				show(1)
+				show(1, true)
 			end)
 		end
 	end
@@ -123,7 +199,7 @@ end
 
 for i, t in { { "Spells", spells, 1129, 119 }, { "Codex", codex, 1135, 187 }, { "Tarot", tarot, 1135, 254 }, { "Talents", talents, 1132, 322 } } do
 	local a = Art.Images["tab_" .. i]
-	local b = new("ImageButton", { Name = t[1], Image = Art.id("tab_" .. i), Position = UDim2.fromOffset(t[3], t[4]), Size = UDim2.fromOffset(a[2], a[3]), BackgroundTransparency = 1, AutoButtonColor = false, ZIndex = 3 }, book)
+	local b = new("ImageButton", { Name = t[1], Image = Art.id("tab_" .. i), Position = UDim2.fromOffset(t[3], t[4]), Size = UDim2.fromOffset(a[2], a[3]), BackgroundTransparency = 1, AutoButtonColor = false, ZIndex = 5 }, book)
 	local label = new("TextLabel", { Position = UDim2.new(1, 14, 0, 0), Size = UDim2.new(0, 120, 1, 0), BackgroundTransparency = 1, FontFace = HAND, Text = t[1], TextSize = 33, TextColor3 = CREAM, TextXAlignment = Enum.TextXAlignment.Left }, b)
 	local function pull(on)
 		TweenService:Create(b, TweenInfo.new(0.12), { Size = UDim2.fromOffset(a[2] * (if on then 1.35 else 1), a[3]) }):Play()
@@ -154,7 +230,7 @@ function Grimoire.open()
 	player:SetAttribute("Reading", true)
 	gui.Enabled = true
 	scale.Scale = fit()
-	show(current)
+	show(current, true)
 	scale.Scale = fit() * 0.9
 	TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = fit() }):Play()
 	TweenService:Create(dim, TweenInfo.new(0.18), { BackgroundTransparency = 0.45 }):Play()
@@ -163,6 +239,7 @@ end
 function Grimoire.close()
 	if not on then return end
 	on = false
+	land()
 	player:SetAttribute("Reading", nil)
 	dim.BackgroundTransparency = 1
 	gui.Enabled = false

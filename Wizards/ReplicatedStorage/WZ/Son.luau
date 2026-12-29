@@ -19,6 +19,7 @@ local CUE = {
 	BookTake = { 9113549440, 0.75, 0.36, 0.53 }, BookOpen = { 95995953662374, 0.77, 0.28, 0.4 }, BookClose = { 7244593699, 0.2, 0.1, 0.32 }, Page = { 128266063262896, 0.7, 0.34, 0.86 },
 	Dodge = { 127183292018512, 0.36, 0.06, 0.69 }, Roll = { 95346889229417, 0.27, 0.1, 0.6 },
 	SmokeIn = { 111572531250827, 0.6, 0.3, 2.9 },
+	MapTap = { 89080325844438, 0.3, 17.73, 1.4 }, -- la baguette touche le papier, l'encre apparaît
 	LevelUp = { 77566342592571, 0.6 }, -- pour plus tard : monter de niveau
 	-- fabriqués pour le jeu, tous les deux dans le même fichier
 	CrucioHold = { 89080325844438, 0.35, 5.44, 2 }, WandBond = { 89080325844438, 0.6, 17.73, 2.1 },

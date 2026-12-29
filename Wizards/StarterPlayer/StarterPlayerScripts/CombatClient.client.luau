@@ -9,6 +9,7 @@ local Spell = require(WZ:WaitForChild("SpellFX"))
 local Combat, FX = WZ:WaitForChild("Combat"), WZ:WaitForChild("FX")
 local Parkour = require(WZ:WaitForChild("Parkour"))
 local Grimoire = require(WZ:WaitForChild("Grimoire"))
+local Carte = require(WZ:WaitForChild("Carte"))
 local Duel = require(WZ:WaitForChild("Duel"))
 require(WZ:WaitForChild("Fumee")) -- nuages de fumée de tous les personnages
 local ctx = RS:WaitForChild("Inputs"):WaitForChild("CombatContext")
@@ -260,44 +261,58 @@ ctx:WaitForChild("Wand").Pressed:Connect(function()
 	if me then equip(not me.armed) end
 end)
 
--- H : prendre le grimoire à la ceinture et l'ouvrir ; H encore : le refermer et le ranger
+-- H : prendre le grimoire à la ceinture et l'ouvrir ; M : la carte dans la poche. La même touche referme et range
+local THINGS = {
+	Book = { "BookOpen", "BookRead", "BookClose", ui = Grimoire, t = Cfg.Book },
+	Map = { "MapOpen", "MapRead", "MapClose", ui = Carte, t = Cfg.Map },
+}
 local function closeBook(cut) -- cut : lâché tout de suite (coup reçu, esquive, saut de mur...)
 	local s = me
 	if not s or not s.book or (s.book ~= "read" and not cut) then return end
-	Grimoire.close()
+	local thing = THINGS[s.thing]
+	thing.ui.close()
+	if thing.ui.leave then thing.ui.leave() end
 	local mark = {}
 	s.bookMark = mark
-	for _, n in { "BookOpen", "BookRead", "BookClose" } do
-		if s.tr[n].IsPlaying then s.tr[n]:Stop(0.05) end
+	for i = 1, 3 do
+		if s.tr[thing[i]].IsPlaying then s.tr[thing[i]]:Stop(0.05) end
 	end
 	s.book = nil
 	if not cut then
 		s.book = "close"
-		s.tr.BookClose:Play(0.05)
-		task.delay(Cfg.Book.close, function()
+		s.tr[thing[3]]:Play(0.05)
+		task.delay(thing.t.close, function()
 			if s.bookMark == mark then s.book = nil end
 		end)
 	end
 	setSpeed()
 end
-local function openBook()
+local function openBook(kind)
 	local s, now = me, os.clock()
-	if not s or s.move or now < s.ready or now < s.busy or now < s.stun or now < s.parrying or s.hum.Health <= 0 or s.hum.Sit or player.PlayerGui:FindFirstChild("LookMenu") and player.PlayerGui.LookMenu.Enabled then return end
-	local mark = {}
-	s.book, s.bookMark, s.combat = "open", mark, 0
+	if not s or s.move or now < s.ready or now < s.busy or now < s.stun or now < s.parrying or s.hum.Health <= 0 or s.hum.Sit or player:GetAttribute("Reading") or player:GetAttribute("Choosing") or player.PlayerGui:FindFirstChild("LookMenu") and player.PlayerGui.LookMenu.Enabled then return end
+	if kind == "Map" and s.char:GetAttribute("Disarmed") then return end -- il faut sa baguette pour la réveiller
+	local mark, thing = {}, THINGS[kind]
+	s.book, s.bookMark, s.combat, s.thing = "open", mark, 0, kind
 	setSpeed()
-	s.tr.BookOpen:Play(0.05)
-	task.delay(Cfg.Book.open, function()
+	s.tr[thing[1]]:Play(0.05)
+	if thing.ui.look then thing.ui.look(s.char) end
+	task.delay(thing.t.open, function()
 		if s.bookMark ~= mark or me ~= s then return end
 		s.book = "read"
-		s.tr.BookRead:Play(0.1)
-		Grimoire.open()
+		s.tr[thing[2]]:Play(0.1)
+		thing.ui.open()
 	end)
 end
-ctx:WaitForChild("Book").Pressed:Connect(function()
-	if UIS:GetFocusedTextBox() then return end
-	if me and me.book then closeBook() else openBook() end
-end)
+for kind in THINGS do
+	ctx:WaitForChild(kind).Pressed:Connect(function()
+		if UIS:GetFocusedTextBox() then return end
+		if me and me.book then
+			if me.thing == kind then closeBook() end
+		else
+			openBook(kind)
+		end
+	end)
+end
 
 Parkour.bind(ctx, function() return me end)
 
@@ -311,6 +326,7 @@ local function onChar(char)
 	end
 	hum.WalkSpeed = Cfg.Walk.base
 	Grimoire.close()
+	Carte.close()
 	me = s
 	Parkour.spawn(s)
 	char:GetAttributeChangedSignal("Disarmed"):Connect(function()

@@ -6,13 +6,14 @@ local CollectionService = game:GetService("CollectionService")
 local Cfg = require(script.Parent:WaitForChild("Config"))
 local Clips = require(script.Parent:WaitForChild("Clips"))
 local Son = require(script.Parent:WaitForChild("Son"))
+local MapProp = require(script.Parent:WaitForChild("MapProp"))
 
 local JOINTS = { "Torso", "Head", "Right Arm", "Left Arm", "Right Leg", "Left Leg", "Katana" } -- Katana : l'objet tenu, ici la baguette
 local PI = math.pi
 
 -- geste : durée du passage vers lui (secondes). Tout le reste (repos, marche...) est de la locomotion
 local FADE = {
-	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Critical = 0.1, Clash = 0.1, CastCrucio = 0.08, CrucioHold = 0.12, CastSectum = 0.08, Agony = 0.09, Door = 0.1, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, BookOpen = 0.12, BookRead = 0.12, BookClose = 0.1, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
+	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Critical = 0.1, Clash = 0.1, CastCrucio = 0.08, CrucioHold = 0.12, CastSectum = 0.08, Agony = 0.09, Door = 0.1, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, BookOpen = 0.12, BookRead = 0.12, BookClose = 0.1, MapOpen = 0.12, MapRead = 0.12, MapClose = 0.1, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
 	Slide = 0.13, SlideJump = 0.11, Vault = 0.13, Mantle = 0.12, WallUp = 0.07, Climb = 0.15, WallRunLeft = 0.16, WallRunRight = 0.16,
 	SmokeIn = 0.08, SmokeOut = 0.05, DodgeL = 0.08, DodgeR = 0.08, DodgeB = 0.08, DodgeF = 0.08, Roll = 0.07, RollB = 0.07, RollL = 0.07, RollR = 0.07,
 }
@@ -32,6 +33,7 @@ local NOISE = {
 	Parry = { { 0, "Swing" } }, Parry2 = { { 0, "Swing" } },
 	Draw = { { 0.02, "Draw", true } }, Sheathe = { { 0.18, "Sheathe", true } },
 	BookOpen = { { 0.2, "BookTake", true }, { 0.66, "BookOpen", true } }, BookClose = { { 0.04, "BookClose", true }, { 0.46, "BookTake", true } },
+	MapOpen = { { 0.28, "BookTake", true }, { 0.7, "Page", true }, { 1.08, "Page", true }, { 1.52, "Draw", true }, { 1.9, "MapTap", true } }, MapClose = { { 0.08, "Page", true }, { 0.6, "BookTake", true } },
 	SmokeIn = { { 0, "SmokeIn", true } },
 	DodgeL = { { 0, "Dodge", true } }, DodgeR = { { 0, "Dodge", true } }, DodgeF = { { 0, "Dodge", true } }, DodgeB = { { 0, "Dodge", true } },
 	Roll = { { 0, "Roll", true } }, RollB = { { 0, "Roll", true } }, RollL = { { 0, "Roll", true } }, RollR = { { 0, "Roll", true } },
@@ -510,6 +512,30 @@ local function step(rig, dt)
 				spine:FindFirstChildOfClass("Weld").C0 = back * CFrame.Angles(0, -a / 2, 0) * CFrame.new(-B.thick / 2 * a / PI, 0, 0)
 				strap.Transparency = if open > 0.02 then 1 else 0
 			end
+		end
+	end
+
+	-- la carte : les deux mains la déplient, puis la baguette sort de l'étui pour la réveiller
+	local mapping = current == "MapOpen" or current == "MapRead" or current == "MapClose"
+	if mapping or rig.map then MapProp.step(rig, mapping and current or nil, action and action.time or 0) end
+	local thigh = rig.char:FindFirstChild("WandHip")
+	if wand and thigh and (mapping or rig.mapWand) then
+		if mapping and not rig.mapWand and (wand.Transparency == 0 or thigh.Transparency == 0) then
+			rig.mapWand = if wand.Transparency == 0 then "hand" else "hip"
+		end
+		if rig.mapWand then
+			local t = action and action.time or 0
+			local hold = rig.mapWand == "hand"
+			if current == "MapOpen" then
+				hold = t > 1.54 or (hold and t < 0.2)
+			elseif current == "MapRead" then
+				hold = true
+			elseif current == "MapClose" then
+				hold = hold or t < 0.66
+			else
+				rig.mapWand = nil
+			end
+			wand.Transparency, thigh.Transparency = if hold then 0 else 1, if hold then 1 else 0
 		end
 	end
 

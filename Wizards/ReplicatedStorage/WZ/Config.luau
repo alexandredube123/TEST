@@ -42,6 +42,10 @@ local C = {
 		BookOpen = id(79296298149939),
 		BookRead = id(140274098208733),
 		BookClose = id(74082600524736),
+		-- la carte : la sortir de la poche, la déplier et la réveiller avec la baguette, la lire, la ranger
+		MapOpen = id(109844420762060),
+		MapRead = id(132406772312879),
+		MapClose = id(120828635025832),
 		-- parkour de Kagura et esquive (le saut, la chute et la réception sont faits par Corps)
 		Slide = id(134819039854943),
 		SlideJump = id(112937492336690),
@@ -155,6 +159,7 @@ local C = {
 		angle = 172, thick = 0.23, -- ouverture en degrés, épaisseur du livre
 		open = 1, close = 0.87, -- secondes avant l'interface, puis pour le ranger
 	},
+	Map = { open = 2.28, close = 0.92 }, -- secondes avant l'écran de carte, puis pour la ranger
 	DrawAt = 0.18, -- moment où la main l'attrape
 	SheatheAt = 0.44, -- moment où elle est rangée
 	DefaultWand = "StandardIssue",
