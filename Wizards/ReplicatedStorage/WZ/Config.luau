@@ -3,7 +3,13 @@ local function id(n) return "rbxassetid://" .. n end
 
 local C = {
 	-- où sont les cabines téléphoniques (marquées sur la carte)
-	Booths = { Vector3.new(37.4, 0, 443.6), Vector3.new(6.6, 0, 541), Vector3.new(-19.5, 0, 344) },
+	-- at : l'endroit exact dans le monde ; number : composé tout seul quand on choisit cette destination
+	Booths = {
+		{ name = "Park Gate", number = "101", at = Vector3.new(37.4, 0, 443.6) },
+		{ name = "North Row", number = "204", at = Vector3.new(6.6, 0, 541) },
+		{ name = "Mill Lane", number = "317", at = Vector3.new(-19.5, 0, 344) },
+	},
+	Travel = { suck = 1.15, dark = 0.35, spit = 0.6, wait = 2 }, -- voyage par téléphone : aspiré, noir, recraché, puis délai avant le suivant
 	PartyMax = 4,
 	Anims = {
 		-- sans baguette
@@ -41,6 +47,8 @@ local C = {
 		CastSectum = id(121334832900295),
 		Agony = id(98821736769511), -- celui qui subit Crucio
 		Door = id(130426478458518), -- pousser une porte
+		CastProtego = id(117363310066405), ProtegoHold = id(102001305372530), -- lever le bouclier, le tenir
+		CastLumos = id(111379735689713),
 		-- grimoire : le prendre à la ceinture et l'ouvrir, le lire, le refermer et le ranger
 		BookOpen = id(79296298149939),
 		BookRead = id(140274098208733),
@@ -114,18 +122,22 @@ local C = {
 		-- casts = départ de chaque lame ; blade : largeur et angles ; bleed : dégâts par stud parcouru, par seconde sans bouger, maximum, durée, et temps immobile pour la refermer
 		Sectum = { name = "Sectumsempra", text = "Two crossing blades. The wound reopens with every step the victim takes. Standing still lets it close.", anim = "CastSectum", cast = 0.235, casts = { 0.235, 0.42 }, len = 0.84, dmg = 7, speed = 118, radius = 0.5, size = 0.8, mana = 30, cooldown = 10, life = 0.55, color = Color3.fromRGB(206, 222, 232),
 			blade = { width = 6, tilt = { 36, -36 } }, bleed = { step = 0.24, still = 0.6, max = 24, time = 7, close = 1.8 } },
+		-- la baguette éclaire. Un appui l'allume, un autre l'éteint
+		Lumos = { name = "Lumos", text = "Light at the tip of your wand. Press again to put it out.", anim = "CastLumos", cast = 0.24, len = 0.42, mana = 4, cooldown = 0.6, light = true, color = Color3.fromRGB(214, 232, 255) },
+		-- garder la touche : un bouclier devant soi arrête tous les sorts. drain : mana par seconde ; tax : mana perdue par point de dégâts arrêté ; radius : taille ; time : durée maximum ; short : durée si la touche est déjà relâchée ; broken : délai quand il se brise
+		Protego = { name = "Protego", text = "Hold the key: a shield stops every spell that comes from the front. A critical shatters it.", anim = "CastProtego", cast = 0.1, len = 0.4, mana = 12, cooldown = 5, color = Color3.fromRGB(150, 196, 255),
+			shield = { drain = 14, tax = 1.1, radius = 4.3, time = 4, short = 0.4, broken = 11 } },
 	},
-	-- critique (touche R) : lent et visible, gratuit en mana. punish : dégâts multipliés si la cible est déjà sonnée. quick : vitesse du geste juste après une parade réussie
+	-- critique (touche R) : un gros sort lent à partir, impossible à parer. On l'esquive, ou Protego l'arrête et se brise. punish : dégâts multipliés si la cible est déjà sonnée. quick : vitesse du geste juste après une parade réussie
 	-- (il est ajouté aux sorts plus bas, sans prendre de case)
 	Riposte = 1.2, -- secondes après une parade réussie pendant lesquelles R part presque tout de suite
-	-- clash : deux sorts qui se rencontrent. Chacun clique quand l'anneau touche le cercle ; le mieux calé pousse le sort de l'autre
+	-- clash : deux sorts lancés en même temps se bloquent. Celui qui clique le plus vite pousse le sort de l'autre
 	Clash = {
-		beats = { 0.95, 1.6, 2.2, 2.76, 3.28, 3.76, 4.2, 4.62, 5.02 }, -- moments où l'anneau se ferme, de plus en plus serrés
-		ring = 0.7, -- secondes que met l'anneau à se fermer
-		perfect = 0.075, good = 0.16, -- écart permis, en secondes
-		push = { perfect = 0.17, good = 0.09, miss = -0.05 }, -- terrain gagné (il en faut 0,5)
-		time = 5.35, reach = 1.7, near = 7, far = 90, -- durée maximum ; à quelle distance deux sorts s'accrochent ; distance entre les deux sorciers
-		power = 0.9, tie = 0.06, -- part des dégâts des deux sorts prise par le perdant ; écart sous lequel il y a égalité
+		step = 0.034, -- terrain gagné par clic (il en faut 0,5 de plus que l'autre)
+		fastest = 15, -- clics comptés par seconde, au maximum : un logiciel de clic ne sert à rien
+		time = 4.5, reach = 3.2, near = 6, far = 90, -- durée maximum ; à quelle distance deux sorts s'accrochent ; distance entre les deux sorciers
+		together = 0.45, -- deux sorts commencés à moins de ça l'un de l'autre se bloquent, même de près
+		power = 0.9, tie = 0.05, -- part des dégâts des deux sorts prise par le perdant ; écart sous lequel il y a égalité
 	},
 	-- les baguettes de la boutique : aucune différence de force, seulement l'allure
 	Wands = {
@@ -134,7 +146,7 @@ local C = {
 		{ id = "IronboundDuelist", name = "Ironbound Duelist", text = "Dark oak held by iron rings. Heavy for a wand, and proud of it." },
 		{ id = "CrookedThorn", name = "Crooked Thorn", text = "Blackthorn, cut in winter. Nobody straightened it. Nobody could." },
 	},
-	Slots = { "Disarm", "Crucio", "Sectum" }, -- touche 1, 2, 3... (viendra du grimoire)
+	Slots = { "Disarm", "Crucio", "Sectum", "Lumos", "Protego" }, -- touche 1, 2, 3... (viendra du grimoire)
 	Parkour = {
 		Accel = { up = 26, down = 34, ground = 20, air = 5, max = 38 }, -- prise de vitesse, ralentissement, puis perte d'élan au sol et en l'air
 		DoubleTap = 0.3, -- temps maximum entre les deux W pour sprinter
@@ -169,8 +181,9 @@ local C = {
 	WandC0 = CFrame.new(0, -0.9, -0.13) * CFrame.Angles(-math.pi / 2, 0, 0),
 }
 -- mis de côté pour plus tard : tout le code est là, il suffit de remettre true (et le mannequin Dummy_Duelist rangé dans ServerStorage.Plus_tard)
-C.Later = { Clash = false, Critical = false }
-if C.Later.Critical then C.Spells.Critical = { name = "Critical", anim = "Critical", cast = 0.6, len = 1.2, dmg = 18, speed = 165, radius = 0.95, size = 1.2, mana = 0, cooldown = 9, knock = 58, stun = "Heavy", punish = 1.5, quick = 1.6, color = Color3.fromRGB(214, 226, 255) } end
+C.Later = { Clash = true, Critical = true }
+-- heavy : distance à laquelle le gros sort touche un corps (il ne se pare pas)
+if C.Later.Critical then C.Spells.Critical = { name = "Critical", anim = "Critical", cast = 0.6, len = 1.15, dmg = 24, speed = 84, radius = 0.7, size = 2.3, mana = 20, cooldown = 9, knock = 66, stun = "Heavy", punish = 1.4, quick = 1.6, heavy = 2.4, color = Color3.fromRGB(176, 214, 255) } end
 -- un sort s'utilise comme un M1 partout : Cfg.M1[1] ou Cfg.M1.Disarm
 setmetatable(C.M1, { __index = C.Spells })
 return C

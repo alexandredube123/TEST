@@ -22,10 +22,12 @@ local CUE = {
 	MapTap = { 89080325844438, 0.3, 17.73, 1.4 }, -- la baguette touche le papier, l'encre apparaît
 	-- le téléphone : fabriqués pour le jeu, un seul fichier
 	PhoneRing = { 130636716486316, 0.35, 0, 3 }, PhoneTone = { 130636716486316, 0.1, 3.25, 2 }, PhoneLift = { 130636716486316, 0.4, 5.5, 0.3 }, PhoneDrop = { 130636716486316, 0.5, 6.05, 0.32 }, PhoneTurn = { 130636716486316, 0.25, 6.62, 0.42 }, PhoneBack = { 130636716486316, 0.25, 7.29, 0.62 },
+	PhoneSuck = { 85656298768325, 0.7, 3.2, 1.35 }, PhoneSpit = { 85656298768325, 0.7, 5, 0.8 }, -- aspiré, recraché
 	LevelUp = { 77566342592571, 0.6 }, -- pour plus tard : monter de niveau
 	-- fabriqués pour le jeu, tous les deux dans le même fichier
 	CrucioHold = { 89080325844438, 0.35, 5.44, 2 }, WandBond = { 89080325844438, 0.6, 17.73, 2.1 },
 }
+for d = 0, 9 do CUE["PhoneKey" .. d] = { 85656298768325, 0.28, d * 0.3, 0.2 } end -- les touches
 -- le fouet de la baguette dans l'air
 BANK.Swing = { { 9114164480, 0.3, 1.05, 0, 0.45 }, { 9119738189, 0.25, 0.95, 0, 0.45 }, { 9119740203, 0.25, 0.95, 0, 0.45 } }
 local Debris = game:GetService("Debris")

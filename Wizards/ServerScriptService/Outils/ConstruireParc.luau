@@ -4,9 +4,29 @@ local kit, rad = script.Parent, math.rad
 local AT = CFrame.new(0, 0.795, 430) -- niveau de l'herbe
 local C = {}
 local TEX = {
-	feuilles = "rbxassetid://82421213046669", ecorce = "rbxassetid://102098747928264", parc = "rbxassetid://133414707615404",
-	herbe = "rbxassetid://138217014382117", cabine = "rbxassetid://91531152229067", gravier = "rbxassetid://93172064613589",
+	feuilles = "rbxassetid://82421213046669", herbe = "rbxassetid://138217014382117", gravier = "rbxassetid://93172064613589",
 }
+local MATT, ATLAS, CORD = "rbxassetid://140105206199378", "rbxassetid://103618775935236", "rbxassetid://133435927468963"
+-- une pièce s'appelle « Objet__matière ». Chaque matière : image, relief, brillance, teinte. Les images se répètent : elles restent nettes de près
+local MAT = {
+	platane = { 107611807684024, 106938128181424 }, ecorce = { 80017687282025, 105060918784688 }, ecorce_mort = { 80017687282025, 105060918784688, nil, Color3.fromRGB(196, 200, 204) },
+	bois = { 71287455945241, 130317196071732 }, fonte = { 121850841295088, 137895900207967, 81197166622902 }, rouge = { 104067605050589, 120895895589353, 118341316793182 },
+	pierre = { 99725912423157, 126942157005425 }, ardoise = { 90519678631165, 126678797030625 }, beton = { 83715047286038, 115193460048798 },
+	noir = { 121174457972560, nil, 128918803093494 }, acier = { 109991410697829, nil, 128918803093494 },
+	acier_peint = { 109991410697829, nil, nil, Color3.fromRGB(150, 164, 150) }, laiton = { 109991410697829, nil, 128918803093494, Color3.fromRGB(236, 190, 104) },
+}
+local MAIN = { Cabine = "rouge", CabinePorte = "rouge", Combine = "noir" } -- la pièce qui porte les autres
+local function url(n) return "rbxassetid://" .. string.format("%d", n) end
+local function paint(p, mat)
+	if mat == "atlas" then p.TextureID = ATLAS return end
+	if mat == "lampe" then p.TextureID, p.Material, p.Color = "", Enum.Material.Neon, Color3.fromRGB(255, 232, 190) return end
+	local m = MAT[mat]
+	local s = Instance.new("SurfaceAppearance")
+	s.ColorMap, s.RoughnessMap = url(m[1]), if m[3] then url(m[3]) else MATT
+	if m[2] then s.NormalMap = url(m[2]) end
+	if m[4] then s.Color = m[4] end
+	s.Parent, p.TextureID = p, ""
+end
 local TREES = { Platane = true, Tilleul = true, Automne = true, Mort = true, Jeune = true }
 local TRUNK = { Platane = 1.1, Tilleul = 0.9, Automne = 1.05, Mort = 1.1, Jeune = 0.35 }
 
@@ -19,17 +39,17 @@ function C.kit(ids)
 		for _, p in m:GetDescendants() do
 			if not p:IsA("MeshPart") then continue end
 			for _, c in p:GetChildren() do c:Destroy() end
-			local old = dir:FindFirstChild(p.Name)
-			if old then old:Destroy() end
+			local base, mat = p.Name:match("^(.-)__(.+)$")
+			for _, n in { p.Name, base or p.Name } do
+				local old = dir:FindFirstChild(n)
+				if old then old:Destroy() end
+			end
 			local leaf = p.Name:match("_Feuilles$") or p.Name == "Herbe" or p.Name == "Allees"
-			local t = if p.Name:match("_Feuilles$") then "feuilles" elseif p.Name:match("_Tronc$") then "ecorce" elseif p.Name == "Herbe" then "herbe" elseif p.Name == "Allees" then "gravier"
-				elseif p.Name:match("^Cabine") or p.Name == "Combine" then "cabine" else "parc"
+			local t = if p.Name == "Herbe" then "herbe" elseif p.Name == "Allees" then "gravier" else "feuilles"
 			if leaf then -- découpé dans l'image : il faut une SurfaceAppearance
 				local s = Instance.new("SurfaceAppearance")
-				s.AlphaMode, s.ColorMap, s.RoughnessMap, s.Parent = Enum.AlphaMode.Transparency, TEX[t], "rbxassetid://140105206199378", p -- tout mat : pas de reflet blanc
+				s.AlphaMode, s.ColorMap, s.RoughnessMap, s.Parent = Enum.AlphaMode.Transparency, TEX[t], MATT, p -- tout mat : pas de reflet blanc
 				p.TextureID = ""
-			else
-				p.TextureID = TEX[t]
 			end
 			p:SetAttribute("Offset", CFrame.new(p.Position))
 			p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.Massless = true, false, false, false, true
@@ -37,7 +57,8 @@ function C.kit(ids)
 			p.CollisionFidelity = Enum.CollisionFidelity.Box
 			p.RenderFidelity = if leaf then Enum.RenderFidelity.Precise else Enum.RenderFidelity.Automatic
 			p.DoubleSided = leaf ~= nil and leaf ~= false
-			p.CastShadow = p.Name ~= "Herbe" and p.Name ~= "Allees"
+			p.CastShadow = p.Name ~= "Herbe" and p.Name ~= "Allees" and not p.Name:match("^Touche")
+			if mat then paint(p, mat) end
 			if p.Name:match("Vitre$") then
 				p.TextureID, p.Material, p.Transparency, p.Color, p.Reflectance, p.CastShadow = "", Enum.Material.Glass, 0.8, Color3.fromRGB(196, 206, 196), 0.06, false
 				p.DoubleSided = true
@@ -50,14 +71,24 @@ end
 
 local function put(name, cf, parent, s, sx)
 	s = s or 1
-	local src = kit.Parc[name]
-	local p = src:Clone()
-	local o = src:GetAttribute("Offset").Position
-	p.Size = Vector3.new(src.Size.X * s * (sx or 1), src.Size.Y * s, src.Size.Z * s)
-	p.CFrame = cf * CFrame.new(o.X * s * (sx or 1), o.Y * s, o.Z * s)
-	p:SetAttribute("Offset", nil)
-	p.Parent = parent
-	return p
+	local all, main = {}, nil
+	for _, src in kit.Parc:GetChildren() do
+		local mat = src.Name:match("^" .. name .. "__(.+)$")
+		if src.Name ~= name and not mat then continue end
+		local p = src:Clone()
+		local o = src:GetAttribute("Offset").Position
+		p.Size = Vector3.new(src.Size.X * s * (sx or 1), src.Size.Y * s, src.Size.Z * s)
+		p.CFrame = cf * CFrame.new(o.X * s * (sx or 1), o.Y * s, o.Z * s)
+		p:SetAttribute("Offset", nil)
+		if not main or mat == MAIN[name] then main = p end
+		table.insert(all, p)
+	end
+	main.Name = name
+	main.Parent = parent
+	for _, p in all do
+		if p ~= main then p.Parent = parent end
+	end
+	return main, all
 end
 local function solid(parent, cf, size, mat, shape)
 	local p = Instance.new("Part")
@@ -102,21 +133,34 @@ local BUILD = {
 		m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 		put("Cabine", cf, m)
 		put("CabineVitre", cf, m)
-		local d = put("CabinePorte", cf * CFrame.new(0, 4.21, -2.2), m)
+		local d, panes = put("CabinePorte", cf * CFrame.new(0, 4.21, -2.2), m)
 		d:SetAttribute("Angle", 96)
 		d:SetAttribute("Dehors", true) -- toujours vers la rue
-		local v = put("CabinePorteVitre", cf * CFrame.new(0, 4.21, -2.2), d)
-		v:SetAttribute("Suit", d.CFrame:ToObjectSpace(v.CFrame))
+		local function follow(main, list) -- ces pièces-là bougent avec la principale
+			for _, x in list do
+				if x ~= main then
+					x:SetAttribute("Suit", main.CFrame:ToObjectSpace(x.CFrame))
+					x.Parent = main
+				end
+			end
+		end
+		follow(d, panes)
+		follow(d, { (put("CabinePorteVitre", cf * CFrame.new(0, 4.21, -2.2), d)) })
 		CS:AddTag(d, "Porte")
-		local h = put("Combine", cf * CFrame.new(0.46, 5.46, 0.90), m)
+		for _, k in { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "S", "D" } do put("Touche" .. k, cf, m) end
+		local rest = cf * CFrame.new(0.46, 5.46, 0.90)
+		local h, shells = put("Combine", rest, m)
+		follow(h, shells)
+		h:SetAttribute("Milieu", rest:ToObjectSpace(h.CFrame))
 		h:SetAttribute("Repos", h.CFrame)
 		local function att(p, n, w) local a = Instance.new("Attachment") a.Name, a.Parent = n, p a.WorldCFrame = w return a end
 		local body = m.Cabine
-		local a0 = att(body, "Fil", cf * CFrame.new(0.60, 4.05, 1.36) * CFrame.Angles(0, 0, rad(-90)))
-		local a1 = att(h, "Fil", h.CFrame * CFrame.new(0, -0.72, 0.03) * CFrame.Angles(0, 0, rad(90)))
+		local a0 = att(body, "Fil", cf * CFrame.new(0.60, 3.98, 1.30) * CFrame.Angles(0, 0, rad(-90)))
+		local a1 = att(h, "Fil", rest * CFrame.new(0, -0.84, 0.05) * CFrame.Angles(0, 0, rad(90)))
 		local b = Instance.new("Beam")
-		b.Name, b.Attachment0, b.Attachment1, b.Width0, b.Width1, b.FaceCamera, b.Segments = "Cordon", a0, a1, 0.06, 0.06, true, 14
-		b.CurveSize0, b.CurveSize1, b.Color, b.LightInfluence, b.Transparency = 1.1, -1.1, ColorSequence.new(Color3.fromRGB(24, 26, 28)), 1, NumberSequence.new(0)
+		b.Name, b.Attachment0, b.Attachment1, b.Width0, b.Width1, b.FaceCamera, b.Segments = "Cordon", a0, a1, 0.11, 0.11, true, 24
+		b.CurveSize0, b.CurveSize1, b.Color, b.LightInfluence, b.Transparency = 1.3, -1.3, ColorSequence.new(Color3.new(1, 1, 1)), 1, NumberSequence.new(0)
+		b.Texture, b.TextureMode, b.TextureLength = CORD, Enum.TextureMode.Wrap, 0.11
 		b.Parent = m
 		local l = att(body, "Lampe", cf * CFrame.new(0, 7.4, 0))
 		local pl = Instance.new("PointLight")

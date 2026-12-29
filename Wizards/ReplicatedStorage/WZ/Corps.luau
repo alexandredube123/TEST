@@ -13,7 +13,7 @@ local PI = math.pi
 
 -- geste : durée du passage vers lui (secondes). Tout le reste (repos, marche...) est de la locomotion
 local FADE = {
-	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Critical = 0.1, Clash = 0.1, CastCrucio = 0.08, CrucioHold = 0.12, CastSectum = 0.08, Agony = 0.09, Door = 0.1, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, BookOpen = 0.12, BookRead = 0.12, BookClose = 0.1, MapOpen = 0.12, MapRead = 0.12, MapClose = 0.1, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
+	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Critical = 0.1, Clash = 0.1, CastCrucio = 0.08, CrucioHold = 0.12, CastSectum = 0.08, CastProtego = 0.05, ProtegoHold = 0.08, CastLumos = 0.1, Agony = 0.09, Door = 0.1, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, BookOpen = 0.12, BookRead = 0.12, BookClose = 0.1, MapOpen = 0.12, MapRead = 0.12, MapClose = 0.1, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
 	Slide = 0.13, SlideJump = 0.11, Vault = 0.13, Mantle = 0.12, WallUp = 0.07, Climb = 0.15, WallRunLeft = 0.16, WallRunRight = 0.16,
 	SmokeIn = 0.08, SmokeOut = 0.05, DodgeL = 0.08, DodgeR = 0.08, DodgeB = 0.08, DodgeF = 0.08, Roll = 0.12, RollB = 0.12, RollL = 0.12, RollR = 0.12,
 }
@@ -30,6 +30,7 @@ local WALK = { Idle = "Walk", IdleFree = "WalkFree", Combat = "CombatWalk" }
 local NOISE = {
 	M1_1 = { { 0.03, "Swing" } }, M1_2 = { { 0.03, "Swing" } }, M1_3 = { { 0.03, "Swing" } }, M1_4 = { { 0.05, "Swing" } },
 	CastDisarm = { { 0.08, "Swing" } }, CastCrucio = { { 0.1, "Swing" } }, CastSectum = { { 0.1, "Swing" }, { 0.32, "Swing" } },
+	CastProtego = { { 0.05, "Swing" } }, CastLumos = { { 0.1, "Swing" } },
 	Parry = { { 0, "Swing" } }, Parry2 = { { 0, "Swing" } },
 	Draw = { { 0.02, "Draw", true } }, Sheathe = { { 0.18, "Sheathe", true } },
 	BookOpen = { { 0.2, "BookTake", true }, { 0.66, "BookOpen", true } }, BookClose = { { 0.04, "BookClose", true }, { 0.46, "BookTake", true } },
@@ -211,6 +212,19 @@ end
 local EAR_UP = Vector3.new(-0.1, 0.84, 0.54).Unit
 local EAR_IN = (Vector3.new(1, 0.05, 0.12) - EAR_UP * Vector3.new(1, 0.05, 0.12):Dot(EAR_UP)).Unit
 local EAR = CFrame.fromMatrix(Vector3.new(-0.64, 0.05, 0.02) - EAR_UP * 0.55 - EAR_IN * 0.2, EAR_UP:Cross(EAR_IN), EAR_UP, EAR_IN)
+-- place le combiné, et ses pièces avec lui
+local function hang(part, cf)
+	part.CFrame = cf
+	for _, c in part:GetChildren() do
+		local at = c:GetAttribute("Suit")
+		if at then c.CFrame = cf * at end
+	end
+end
+Corps.hang = hang
+-- lâché d'un coup : le bras revient, le combiné reste où il est
+function Corps.dropPhone(char)
+	if rigs[char] then rigs[char].phone = nil end
+end
 -- part : le combiné pris, ou nil pour le reposer
 function Corps.phone(char, part)
 	task.spawn(function()
@@ -557,6 +571,17 @@ local function step(rig, dt)
 		end
 	end
 
+	-- Lumos : hors du combat, il porte sa baguette levée devant lui, comme une lampe
+	local lit = rig.char:GetAttribute("Lumos") and not action and stance ~= "Combat" and wand and wand.Transparency == 0
+	rig.lamp, rig.lampV = glide(rig.lamp or 0, rig.lampV or 0, if lit then 1 - 0.55 * rig.sprint else 0, 0.22, dt)
+	if rig.lamp > 0.004 and pose["Right Arm"] and pose.Katana then
+		local motor = motors["Right Arm"]
+		local bob = math.sin(rig.phase * 4 * PI) * 0.03 * ground + math.sin(rig.clock * 1.5) * 0.015
+		local arm = CFrame.new(1.42, 0.5, 0) * CFrame.Angles(math.rad(62) + bob, math.rad(6), math.rad(-4)) * CFrame.new(0.05, -0.5, 0)
+		pose["Right Arm"] = pose["Right Arm"]:Lerp(motor.C0:Inverse() * arm * motor.C1, rig.lamp)
+		pose.Katana = pose.Katana:Lerp(CFrame.identity, rig.lamp)
+	end
+
 	-- le téléphone : la main va au combiné, puis le porte à l'oreille (et l'inverse pour raccrocher)
 	local phone = rig.phone
 	if phone and pose["Left Arm"] then
@@ -566,8 +591,8 @@ local function step(rig, dt)
 		local rootAt = root.CFrame * rootMotor.C0 * pose.Torso * rootMotor.C1:Inverse()
 		local neckAt = rootAt * neck.C0 * pose.Head * neck.C1:Inverse()
 		local rest = phone.part:GetAttribute("Repos")
-		local held = rest:Lerp(neckAt * EAR, up) + Vector3.new(0, 0.12 * math.sin(PI * up), 0)
-		phone.part.CFrame = held
+		local held = rest:Lerp(neckAt * EAR * (phone.part:GetAttribute("Milieu") or CFrame.identity), up) + Vector3.new(0, 0.12 * math.sin(PI * up), 0)
+		hang(phone.part, held)
 		local shoulder = Vector3.new(-1.4, 0.55, -0.05):Lerp(Vector3.new(-1.52, 0.44, 0.1), up) -- le coude s'écarte, la main reste sur le manche
 		local goal = rootAt:PointToObjectSpace((held * CFrame.new(0, -0.05, -0.1)).Position)
 		local way = (goal - shoulder).Unit
@@ -577,7 +602,7 @@ local function step(rig, dt)
 		local motor = motors["Left Arm"]
 		pose["Left Arm"] = pose["Left Arm"]:Lerp(motor.C0:Inverse() * arm * motor.C1, reach)
 		if t <= 0 and not phone.on then
-			phone.part.CFrame = rest
+			hang(phone.part, rest)
 			rig.phone = nil
 		end
 	end

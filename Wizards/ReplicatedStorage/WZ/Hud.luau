@@ -7,8 +7,9 @@ local CREAM = Color3.fromRGB(222, 211, 186)
 local FONT = Font.fromEnum(Enum.Font.SpecialElite)
 local W, SLOT = 420, 72
 local CRIT = Cfg.Later.Critical
-local SLOTS = if CRIT then 5 else 4 -- quatre sorts (et le critique un peu à part quand il est allumé)
-local function spellOf(i) return if i == 5 then "Critical" else Cfg.Slots[i] end
+local KNOWN = math.max(#Cfg.Slots, 4)
+local SLOTS = KNOWN + (if CRIT then 1 else 0) -- les sorts, puis le critique (R)
+local function spellOf(i) return if i > KNOWN then "Critical" else Cfg.Slots[i] end
 -- états montrés au-dessus des sorts, seulement pendant qu'ils durent
 local STATES = {
 	{ icon = "st_bleed", on = function(char) return char:GetAttribute("Bleed") end, color = Color3.fromRGB(206, 92, 84) },
@@ -56,7 +57,7 @@ function Hud.start(who)
 	for i = 1, SLOTS do
 		local known = spellOf(i)
 		local s = new("Frame", { Name = "Spell" .. i, Position = UDim2.new(0.5, left + (i - 1) * (SLOT + 6), 0, 18), Size = UDim2.fromOffset(SLOT, SLOT), BackgroundTransparency = 1 }, box)
-		key(s, if i == 5 then "R" else tostring(i), not known)
+		key(s, if i > KNOWN then "R" else tostring(i), not known)
 		if not known then
 			Art.skin(s, "frame_cool", 0.34)
 			Art.piece("x", 46, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ImageTransparency = 0.45 }, s)

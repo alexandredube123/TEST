@@ -158,7 +158,8 @@ local function spells()
 	if not spell then return end
 	title(page, RIGHT, spell.name)
 	write(page, spell.text or "", RIGHT, TOP + 78, 33, { Size = UDim2.fromOffset(WIDE, 160), TextWrapped = true })
-	local rows = { { "Key", tostring(chosen) }, { "Mana", tostring(spell.mana) }, { "Cooldown", spell.cooldown .. " s" }, { "Damage", tostring(spell.dmg) } }
+	local rows = { { "Key", tostring(chosen) }, { "Mana", tostring(spell.mana) }, { "Cooldown", spell.cooldown .. " s" }, }
+	if spell.dmg then table.insert(rows, { "Damage", tostring(spell.dmg) }) end
 	if spell.disarm then table.insert(rows, { "Disarm", spell.disarm .. " s" }) end
 	for i, r in rows do
 		local y = TOP + 262 + (i - 1) * 52

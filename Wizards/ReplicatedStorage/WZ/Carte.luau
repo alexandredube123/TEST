@@ -127,7 +127,7 @@ local function pin(x, z, rx, ry, w, h)
 	local at = onMap(x, z)
 	new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(math.round(at.X) / W, math.round(at.Y) / H), Size = UDim2.fromScale(w / W, h / H), BackgroundTransparency = 1, Image = SHEET, ImageRectOffset = Vector2.new(rx, ry), ImageRectSize = Vector2.new(w, h), ResampleMode = Enum.ResamplerMode.Pixelated }, places)
 end
-for _, at in Cfg.Booths do pin(at.X, at.Z, 656, 16, 16, 16) end
+for _, b in Cfg.Booths do pin(b.at.X, b.at.Z, 656, 16, 16, 16) end
 Ping.OnClientEvent:Connect(function(all)
 	if not on or not revealed then return end
 	local seen = { [player.UserId] = true }

@@ -124,6 +124,7 @@ local function bladeOn(v, on)
 end
 
 local M = {}
+local stepShields, stepLamps
 local live = {}
 local cuts = {} -- traits laissés un instant sur un corps coupé
 local params = RaycastParams.new()
@@ -182,9 +183,12 @@ function M.shot(key, idx, pos, dir, speed, char, mine, parried, n)
 	v.core.CFrame = CFrame.lookAlong(pos, dir)
 	toggle(v, true)
 	speed = speed or m.speed
+	v.smoke.Rate = if m.heavy then 60 else 22
+	v.ember.Rate = if m.heavy then 90 else 26
+	v.light.Range = if m.heavy then 26 else 11
 	v.bolt.Speed = NR(speed)
 	v.bolt:Emit(1)
-	live[key] = { v = v, pos = pos, dir = dir, speed = speed, char = char, t = os.clock() }
+	live[key] = { v = v, pos = pos, dir = dir, speed = speed, char = char, t = os.clock(), heavy = m.heavy, wake = 0 }
 end
 
 -- baguette arrachée : elle vole en tournant, tombe au sol, puis revient dans la main
@@ -433,6 +437,115 @@ local function stepWounds()
 	end
 end
 
+-- ---------- Protego : un dôme de verre devant le sorcier. Il s'ouvre d'un coup, s'allume là où il est touché, et éclate quand il se brise
+local domes = {}
+local DOME = script.Parent:FindFirstChild("ShieldDome")
+local PALE = Cfg.Spells.Protego.color
+local function watchShield(char)
+	local function change()
+		local d = domes[char]
+		if char:GetAttribute("Shield") then
+			if d then d.gone = nil return end
+			local root = char:FindFirstChild("HumanoidRootPart")
+			if not DOME or not root then return end
+			local p = DOME:Clone()
+			p.Parent = folder
+			local q = p:Clone() -- la face intérieure, plus discrète
+			q.Parent = folder
+			domes[char] = { p = p, q = q, root = root, t = os.clock(), hit = 0, light = new("PointLight", p, { Range = 14, Brightness = 0.9, Color = PALE, Shadows = false }) }
+			M.impact(root.Position + root.CFrame.LookVector * 2.2, root.CFrame.LookVector, "Ready", PALE)
+		elseif d then
+			d.gone = d.gone or os.clock()
+		end
+	end
+	char:GetAttributeChangedSignal("Shield"):Connect(change)
+	char.Destroying:Once(function()
+		local d = domes[char]
+		if d then d.p:Destroy() d.q:Destroy() end
+		domes[char] = nil
+	end)
+	change()
+end
+CollectionService:GetInstanceAddedSignal("Fighter"):Connect(watchShield)
+for _, c in CollectionService:GetTagged("Fighter") do task.spawn(watchShield, c) end
+function M.shieldHit(char, pos, broken)
+	local d, root = domes[char], char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local out = pos - root.Position
+	M.impact(pos, if out.Magnitude > 0.1 then out.Unit else root.CFrame.LookVector, if broken then "Shatter" else "Shield", PALE)
+	Son.Cue(if broken then "ExarmoHit" else "Parry", pos, if broken then 1.2 else 1.6, if broken then 0.8 else 0.7)
+	if d then
+		d.hit = 1
+		d.broken = broken or d.broken
+	end
+end
+function stepShields(dt, now)
+	for char, d in domes do
+		local open = 1 - (1 - math.clamp((now - d.t) / 0.16, 0, 1)) ^ 3
+		local x = if d.gone then math.clamp((now - d.gone) / (if d.broken then 0.22 else 0.16), 0, 1) else 0
+		if x >= 1 or not d.root.Parent then
+			d.p:Destroy() d.q:Destroy()
+			domes[char] = nil
+			continue
+		end
+		d.hit *= math.exp(-7 * dt)
+		local size = (0.35 + 0.65 * open) * (if d.broken then 1 + 0.35 * x else 1 - 0.12 * x)
+		local cf = d.root.CFrame * CFrame.new(0, 0.2, 0)
+		local wide = Cfg.Spells.Protego.shield.radius / (DOME:GetAttribute("Radius") or 1) * size
+		d.p.Size, d.q.Size = DOME.Size * wide, DOME.Size * wide * 0.985
+		local at = DOME:GetAttribute("Offset") * wide
+		d.p.CFrame, d.q.CFrame = cf * CFrame.new(at), cf * CFrame.new(at)
+		local fade = math.max(1 - open, x)
+		d.p.Transparency = 0.1 + 0.9 * fade - 0.35 * d.hit * (1 - fade)
+		d.q.Transparency = 0.86 + 0.14 * fade - 0.3 * d.hit * (1 - fade)
+		d.p.Color = PALE:Lerp(WHITE, d.hit * 0.7)
+		d.light.Brightness = (0.9 + 3 * d.hit) * (1 - fade)
+	end
+end
+
+-- ---------- Lumos : une petite étoile au bout de la baguette, et sa vraie lumière
+local lamps = {}
+local function watchLamp(char)
+	local function change()
+		local l = lamps[char]
+		if char:GetAttribute("Lumos") and not l then
+			local core = part(Vector3.one * 0.2)
+			local c = Cfg.Spells.Lumos.color
+			lamps[char] = {
+				core = core, t = os.clock(),
+				glow = emitter(core, { Texture = TEX.glow, LockedToPart = true, Rate = 20, Lifetime = NR(0.1, 0.16), Speed = NR(0), Rotation = NR(0, 360), LightEmission = 1, LightInfluence = 0, ZOffset = 0.5, Color = CS(c), Size = NS({ K(0, 1.5), K(1, 1.9) }), Transparency = NS({ K(0, 1), K(0.3, 0.35), K(1, 1) }) }),
+				star = emitter(core, { Texture = TEX.glow, LockedToPart = true, Rate = 24, Lifetime = NR(0.09), Speed = NR(0), LightEmission = 1, LightInfluence = 0, ZOffset = 0.7, Color = CS(WHITE), Size = NS(0.5), Transparency = NS(0.1) }),
+				dust = emitter(core, { Texture = TEX.spark, Rate = 5, Lifetime = NR(0.5, 1.1), Speed = NR(0.4, 1.2), SpreadAngle = Vector2.new(180, 180), LightEmission = 1, LightInfluence = 0, Color = CS(c), Size = NS({ K(0, 0.14), K(1, 0) }), Transparency = NS({ K(0, 0.2), K(1, 1) }) }),
+				light = new("PointLight", core, { Range = 34, Brightness = 0, Color = c, Shadows = char == game:GetService("Players").LocalPlayer.Character }),
+			}
+		elseif not char:GetAttribute("Lumos") and l and not l.gone then
+			l.gone = os.clock()
+			for _, k in { "glow", "star", "dust" } do l[k].Enabled = false end
+			task.delay(1, l.core.Destroy, l.core)
+			TweenService:Create(l.light, TweenInfo.new(0.25), { Brightness = 0 }):Play()
+			lamps[char] = nil
+		end
+	end
+	char:GetAttributeChangedSignal("Lumos"):Connect(change)
+	char.Destroying:Once(function()
+		if lamps[char] then lamps[char].core:Destroy() lamps[char] = nil end
+	end)
+	change()
+end
+CollectionService:GetInstanceAddedSignal("Fighter"):Connect(watchLamp)
+for _, c in CollectionService:GetTagged("Fighter") do task.spawn(watchLamp, c) end
+function stepLamps(now)
+	for char, l in lamps do
+		local tip = tipOf(char)
+		local wand = char:FindFirstChild("Wand")
+		local on = tip and wand.Transparency < 1 and now - l.t > 0.2 -- la lumière naît au bout du geste
+		for _, k in { "glow", "star", "dust" } do l[k].Enabled = on end
+		if tip then l.core.CFrame = CFrame.new(tip) end
+		local x = math.clamp((now - l.t - 0.2) / 0.35, 0, 1)
+		l.light.Brightness = if on then (1.7 + 1.6 * math.sin(math.pi * x) * (1 - x)) * x + 0.06 * math.sin(now * 7) else 0
+	end
+end
+
 -- ---------- la magie interdite trouble la vue de celui qui la lance, et de celui qui la subit
 local haze = Lighting:FindFirstChild("Curse") or new("ColorCorrectionEffect", Lighting, { Name = "Curse" })
 local mood = { s = 0, c = 0, r = 0 }
@@ -496,6 +609,8 @@ function M.step(dt)
 	stepCharges(now)
 	stepWounds()
 	stepMood(dt, now)
+	stepShields(dt, now)
+	stepLamps(now)
 	for i = #cuts, 1, -1 do
 		local c = cuts[i]
 		local x = (now - c.t) / 0.26
@@ -544,6 +659,10 @@ function M.step(dt)
 			continue
 		end
 		p.v.core.CFrame = CFrame.lookAlong(p.pos, p.dir)
+		if p.heavy and now > p.wake then -- l'air se referme derrière lui, en anneaux
+			p.wake = now + 0.05
+			M.impact(p.pos - p.dir * 1.2, p.dir, "Wake", p.v.light.Color)
+		end
 		if now - p.t > Cfg.Life + 0.5 then release(key) end
 	end
 end
@@ -590,7 +709,10 @@ local KIND = {
 	Disarm = { burst = 4.6, arcs = 5, ring = 7, spark = 34, smoke = 7, light = 4 },
 	Wall = { burst = 3, arcs = 2.8, spark = 9, smoke = 5, light = 1.6 },
 	Hit = { burst = 3.6, arcs = 4, ring = 3.4, spark = 14, smoke = 6, light = 2 },
-	Heavy = { burst = 6, arcs = 6.5, ring = 9, spark = 44, smoke = 10, light = 6 },
+	Wake = { ring = 5.5, spark = 3, smoke = 1, light = 0, face = true },
+	Shield = { burst = 2.6, arcs = 3.4, ring = 4.6, spark = 14, smoke = 1, light = 2.6 },
+	Shatter = { burst = 7, arcs = 8, ring = 11, spark = 60, smoke = 8, light = 6 },
+	Heavy = { burst = 9, arcs = 9, ring = 13, spark = 44, smoke = 10, light = 6 },
 	Ready = { ring = 3.2, spark = 6, smoke = 0, light = 2.4 },
 	Clash = { burst = 2.2, arcs = 3.6, spark = 9, smoke = 1, light = 3.2 },
 	Curse = { arcs = 3.4, spark = 5, smoke = 1, light = 2.2, burst = 0.9 },
@@ -602,7 +724,7 @@ local hits, hi = {}, 0
 local function flat(tex, life)
 	return { Texture = tex, Lifetime = NR(life), Speed = NR(0), Rotation = NR(0, 360), LightEmission = 1, LightInfluence = 0, ZOffset = 1, Transparency = NS(0.35) }
 end
-for i = 1, 12 do
+for i = 1, 20 do
 	local p = part(Vector3.one * 0.2)
 	local ring = flat(TEX.ring, 0.3)
 	ring.Transparency = NS({ K(0, 0.35), K(0.5, 0.65), K(1, 1) })
