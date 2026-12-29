@@ -12,6 +12,8 @@ local G, MANA = Cfg.Guard, Cfg.Mana
 local states = {} -- [character] = état
 local shots = {}
 local serial = 0
+local push -- un joueur pousse pendant un clash (plus bas)
+local cutClash -- arrête un clash sans gagnant (plus bas)
 
 local function giveWand(char, name)
 	local old = char:FindFirstChild("Wand")
@@ -86,7 +88,7 @@ local function register(char, player)
 		armed = player == nil, stun = 0, daze = 0, ready = {}, parryUntil = 0, parryAt = 0, side = 1, dodgeUntil = 0, dodgeAt = 0,
 	}
 	states[char] = s
-	giveWand(char, char:GetAttribute("WandName") or Cfg.DefaultWand)
+	giveWand(char, char:GetAttribute("WandName") or player and player:GetAttribute("Wand") or Cfg.DefaultWand)
 	lineage(s)
 	char:SetAttribute("Mana", s.max)
 	CollectionService:AddTag(char, "Fighter")
@@ -94,6 +96,7 @@ local function register(char, player)
 		if states[char] ~= s then return end
 		release(s)
 		if s.by then release(s.by) end
+		if s.clash then cutClash(s.clash) end
 		states[char] = nil
 	end
 	char.Destroying:Once(gone)
@@ -103,7 +106,7 @@ end
 
 -- side : 1 = chasse le sort à droite, -1 = à gauche
 local function parry(s, side, now)
-	if not s.armed or s.char:GetAttribute("Smoke") or s.stun > now or s.pending or now - s.parryAt < G.cooldown - 0.12 then return false end
+	if not s.armed or s.clash or s.char:GetAttribute("Smoke") or s.stun > now or s.pending and now - s.pending.t < 1 or now - s.parryAt < G.cooldown - 0.12 then return false end
 	local ping = s.player and math.min(s.player:GetNetworkPing(), 0.15) or 0
 	release(s)
 	s.parryAt, s.parryUntil, s.side, s.busy = now, now + G.window + s.window + ping, side, 0
@@ -112,6 +115,7 @@ end
 
 -- kind : "Hit" (touché) ou "Parried" (son sort a été paré)
 local function stun(s, kind, now)
+	if s.clash then cutClash(s.clash) end
 	local t = Cfg.Stun[kind]
 	s.stun, s.daze = math.max(s.stun, now + t.freeze), math.max(s.daze, now + t.daze)
 	s.pending, s.parryUntil = nil, 0
@@ -134,7 +138,7 @@ local function deflect(p, s, pos, now)
 	local cf = s.root.CFrame
 	local dir = (cf.RightVector * s.side + cf.LookVector * 0.45 + Vector3.new(0, 0.3, 0)).Unit
 	local caster = p.owner
-	if not p.parried and caster ~= s and states[caster.char] then stun(caster, "Parried", now) end -- celui qui a lancé le sort perd sa garde
+	if not p.parried and caster ~= s and states[caster.char] then stun(caster, if Cfg.M1[p.idx].punish then "Broken" else "Parried", now) end -- celui qui a lancé le sort perd sa garde
 	p.parried = true
 	p.owner, p.dir, p.pos, p.born, p.life = s, dir, pos, now, G.life
 	p.speed = math.min(p.speed * G.speed, G.maxSpeed)
@@ -142,6 +146,7 @@ local function deflect(p, s, pos, now)
 	s.mana = math.min(s.max, s.mana + MANA.parryGain)
 	s.parryUntil = math.max(s.parryUntil, now + 0.12) -- laisse parer deux sorts collés
 	s.parryAt = now - G.cooldown + G.reward
+	s.riposte = now + Cfg.Riposte -- un critique lancé tout de suite partira vite
 	FX:FireAllClients("Deflect", p.id, pos, dir, p.speed, s.char, p.idx, caster.char, p.n)
 end
 
@@ -235,8 +240,10 @@ local function hitBody(i, p, s, pos, normal, now)
 		return deflect(p, s, pos, now)
 	end
 	local m = Cfg.M1[p.idx]
-	stun(s, if m.disarm and s.armed then "Disarmed" else "Hit", now)
-	s.hum:TakeDamage(p.dmg)
+	local hurt = p.dmg
+	if m.punish and now < s.daze then hurt *= m.punish end -- cible déjà sonnée : le critique fait plus mal
+	stun(s, if m.disarm and s.armed then "Disarmed" else m.stun or "Hit", now)
+	s.hum:TakeDamage(hurt)
 	if m.bleed and s.hum.Health > 0 then wound(s, m.bleed, now) end
 	if m.hold and s.hum.Health > 0 and not p.parried then seize(p.owner, s, m, now) end
 	if m.disarm then disarm(s, p.dir, m.disarm) end
@@ -245,7 +252,7 @@ local function hitBody(i, p, s, pos, normal, now)
 		local v = (p.dir * Vector3.new(1, 0, 1)) * k + Vector3.new(0, 14, 0)
 		if s.player then FX:FireClient(s.player, "Knock", v) else s.root.AssemblyLinearVelocity = v end
 	end
-	finish(i, p, pos, normal, "Hit", s.char)
+	finish(i, p, pos, normal, if m.punish then "Heavy" else "Hit", s.char)
 end
 
 local function charOf(inst)
@@ -277,7 +284,7 @@ end
 
 -- spell : nom d'un sort de Cfg.Spells, ou rien pour un M1
 local function begin(s, now, spell)
-	if not s.armed or s.hold or s.char:GetAttribute("Smoke") or s.stun > now or s.daze > now + 0.05 or now < s.busy - 0.08 then return end
+	if not s.armed or s.hold or s.clash or s.char:GetAttribute("Smoke") or s.stun > now or s.daze > now + 0.05 or now < s.busy - 0.08 then return end
 	local cost = if spell then Cfg.Spells[spell].mana else MANA.m1
 	if s.mana < cost then return end
 	if spell then
@@ -286,7 +293,11 @@ local function begin(s, now, spell)
 	end
 	local idx = spell or (if now - s.lastAtk > Cfg.ComboReset + 0.15 then 1 else s.combo % 4 + 1)
 	if not spell then s.combo = idx end
-	s.lastAtk, s.busy = now, now + Cfg.M1[idx].len
+	local quick = Cfg.M1[idx].quick
+	local pace = if quick and now < (s.riposte or 0) + 0.1 then quick else 1
+	s.riposte = nil
+	s.lastAtk, s.busy = now, now + Cfg.M1[idx].len / pace
+	if quick then FX:FireAllClients("Charge", s.char, Cfg.M1[idx].cast / pace) end
 	s.mana -= cost
 	s.spent = now
 	s.pending = { idx = idx, t = now, n = 1 }
@@ -294,14 +305,117 @@ local function begin(s, now, spell)
 	return idx
 end
 
+---------------------------------------------------------------- clash : deux sorts se rencontrent, les deux sorciers poussent
+local CL = Cfg.Clash
+local clashes = {}
+local function endClash(c, winner, now)
+	if not clashes[c.id] then return end
+	clashes[c.id] = nil
+	local loser = winner and (if winner == c.a then c.b else c.a)
+	for _, s in { c.a, c.b } do
+		s.clash = nil
+		s.stun, s.busy, s.daze = now, now + 0.15, now
+		if s.char.Parent then s.char:SetAttribute("Clash", nil) end
+		if s.react then s.react(nil) end
+	end
+	FX:FireAllClients("ClashEnd", c.id, winner and winner.char, loser and loser.char)
+	if not loser or not loser.root.Parent or loser.hum.Health <= 0 then return end
+	local m = Cfg.M1[(if winner == c.a then c.p else c.q).idx]
+	stun(loser, "Heavy", now)
+	loser.hum:TakeDamage((c.p.dmg + c.q.dmg) * CL.power)
+	local away = ((loser.root.Position - winner.root.Position) * Vector3.new(1, 0, 1)).Unit
+	if m.disarm then disarm(loser, away, m.disarm) end -- le gagnant garde l'effet de son sort
+	if m.bleed and loser.hum.Health > 0 then wound(loser, m.bleed, now) end
+	local v = away * 52 + Vector3.new(0, 20, 0)
+	if loser.player then FX:FireClient(loser.player, "Knock", v) else loser.root.AssemblyLinearVelocity = v end
+end
+function cutClash(c) endClash(c, nil, os.clock()) end
+local function startClash(p, q, now)
+	local a, b = p.owner, q.owner
+	serial += 1
+	local c = { id = "c" .. serial, a = a, b = b, p = p, q = q, x = 0.5, t = now, used = { [a] = {}, [b] = {} }, beat = 1 }
+	clashes[c.id] = c
+	for _, s in { a, b } do
+		local foe = if s == a then b else a
+		release(s)
+		if s.by then release(s.by) end
+		s.pending, s.parryUntil, s.clash = nil, 0, c
+		s.char:SetAttribute("Clash", true)
+		if not s.player then s.root.CFrame = CFrame.lookAt(s.root.Position, Vector3.new(foe.root.Position.X, s.root.Position.Y, foe.root.Position.Z)) end
+		if s.react then s.react("Clash") end
+	end
+	FX:FireAllClients("Clash", c.id, a.char, b.char, p.idx, q.idx)
+end
+-- x va vers 1 quand « a » gagne
+local function shove(c, s, quality)
+	c.x += CL.push[quality] * (if s == c.a then 1 else -1)
+	FX:FireAllClients("ClashPush", c.id, c.x, s.char, quality)
+end
+-- le client dit quel temps il a joué et son écart. Le serveur vérifie que ce temps est bien maintenant, et une seule fois
+function push(s, beat, gap, now)
+	local c = s.clash
+	if type(beat) ~= "number" or type(gap) ~= "number" or gap ~= gap or not CL.beats[beat] or c.used[s][beat] then return end
+	local late = now - c.t - CL.beats[beat]
+	if late < -0.4 or late > 0.75 then return end
+	c.used[s][beat] = true
+	gap = math.abs(gap)
+	shove(c, s, if gap <= CL.perfect then "perfect" elseif gap <= CL.good then "good" else "miss")
+end
+local function stepClash(c, now)
+	local a, b = c.a, c.b
+	a.stun, b.stun = now + 0.2, now + 0.2
+	if states[a.char] ~= a or states[b.char] ~= b or (a.root.Position - b.root.Position).Magnitude > CL.far + 15 then return endClash(c, nil, now) end
+	local at = CL.beats[c.beat]
+	if at and now - c.t >= at then -- les mannequins jouent aussi, plus ou moins bien
+		c.beat += 1
+		for _, s in { a, b } do
+			local r = math.random()
+			if not s.player and r < 0.72 then shove(c, s, if r < 0.2 then "perfect" elseif r < 0.6 then "good" else "miss") end
+		end
+	end
+	if c.x >= 1 then endClash(c, a, now)
+	elseif c.x <= 0 then endClash(c, b, now)
+	elseif now - c.t > CL.time then endClash(c, if math.abs(c.x - 0.5) < CL.tie then nil elseif c.x > 0.5 then a else b, now) end
+end
+-- deux vrais sorts qui se croisent de face : clash. Déjà dévié ou trop près : ils s'annulent. Les M1 passent toujours
+local function meet(dt, now)
+	local i = #shots
+	while i > 1 do
+		local p = shots[i]
+		for j = i - 1, 1, -1 do
+			local q = shots[j]
+			if type(p.idx) ~= "string" or type(q.idx) ~= "string" or p.owner == q.owner or p.dir:Dot(q.dir) > -0.5 then continue end
+			local d, v = q.pos - p.pos, p.dir * p.speed - q.dir * q.speed
+			local t = math.clamp(d:Dot(v) / v:Dot(v), 0, dt)
+			local pm, qm = Cfg.M1[p.idx], Cfg.M1[q.idx]
+			if (d - v * t).Magnitude > p.radius + q.radius + CL.reach + (if pm.blade or qm.blade then 1.6 else 0) then continue end
+			local mid = (p.pos + p.dir * p.speed * t + q.pos + q.dir * q.speed * t) / 2
+			local a, b = p.owner, q.owner
+			local gap = (a.root.Position - b.root.Position).Magnitude
+			local duel = not p.parried and not q.parried and not a.clash and not b.clash and states[a.char] == a and states[b.char] == b
+				and a.stun <= now and b.stun <= now and gap > CL.near and gap < CL.far and not a.char:GetAttribute("Smoke") and not b.char:GetAttribute("Smoke")
+			finish(i, p, mid, -p.dir, if duel then "Fade" else "Wall")
+			finish(j, q, mid, -q.dir, "Fade")
+			if duel then startClash(p, q, now) end
+			i -= 1 -- deux sorts de moins dans la liste
+			break
+		end
+		i = math.min(i - 1, #shots)
+	end
+end
+
 Combat.OnServerEvent:Connect(function(player, what, a, b, c)
 	local s = player.Character and states[player.Character]
 	if not s then return end
 	local now = os.clock()
+	if s.clash then
+		if what == "Push" then push(s, a, b, now) end
+		return
+	end
 	if what == "Attack" then
 		begin(s, now)
 	elseif what == "Cast" then
-		if type(a) == "string" and Cfg.Spells[a] and table.find(Cfg.Slots, a) then begin(s, now, a) end
+		if type(a) == "string" and Cfg.Spells[a] and (a == "Critical" or table.find(Cfg.Slots, a)) then begin(s, now, a) end
 	elseif what == "Release" then
 		s.keep = false
 	elseif what == "Fire" then
@@ -316,7 +430,7 @@ Combat.OnServerEvent:Connect(function(player, what, a, b, c)
 		if q.n > #casts then s.pending = nil end
 		fire(s, q.idx, a, b.Unit, player.UserId .. ":" .. c, n)
 	elseif what == "Parry" then
-		parry(s, if a == -1 then -1 else 1, now)
+		if parry(s, if a == -1 then -1 else 1, now) then FX:FireAllClients("Sweep", s.char, s.side) end
 	elseif what == "Smoke" then
 		if a == true then
 			if s.stun > now or now - (s.smokeAt or 0) < Cfg.Parkour.Smoke.cooldown - 0.2 then return end
@@ -356,6 +470,8 @@ RunService.PreSimulation:Connect(function(dt)
 		if s.hold then stepHold(s, now, dt) end
 		if s.bleed then stepWound(s, now, dt) end
 	end
+	for _, c in clashes do stepClash(c, now) end
+	if #shots > 1 then meet(dt, now) end
 	for i = #shots, 1, -1 do
 		local p = shots[i]
 		if not p then continue end
@@ -433,12 +549,19 @@ local function onPlayer(plr)
 		local s = plr.Character and states[plr.Character]
 		if s then lineage(s) end
 	end)
+	-- nouvelle baguette choisie à la boutique, ou personnage qui vient d'être chargé
+	plr:GetAttributeChangedSignal("Wand"):Connect(function()
+		local s = plr.Character and states[plr.Character]
+		if not s or s.lost or s.clash then return end
+		giveWand(s.char, plr:GetAttribute("Wand") or Cfg.DefaultWand)
+		if s.armed then s.char.Wand.Transparency, s.char.WandHip.Transparency = 0, 1 end
+	end)
 	if plr.Character then task.spawn(register, plr.Character, plr) end
 end
 Players.PlayerAdded:Connect(onPlayer)
 for _, p in Players:GetPlayers() do task.spawn(onPlayer, p) end
 
--- Mannequins : Idle encaisse, Shooter tire (pour pratiquer la parade), Parrier pare un sort sur deux
+-- Mannequins : Idle encaisse, Shooter tire (pour pratiquer la parade), Parrier pare un sort sur deux, Duelist répond à tes sorts (pour pratiquer le clash)
 local function dummy(model)
 	local template = model:Clone()
 	local mode = model:GetAttribute("Mode")
@@ -456,7 +579,13 @@ local function dummy(model)
 	local flip = false
 	s.react = function(kind)
 		tr.Agony:Stop(0.1)
+		tr.Clash:Stop(0.1)
 		if not kind then return end
+		if kind == "Clash" then
+			tr.CastDisarm:Stop(0.05)
+			tr.Clash:Play(0.08)
+			return
+		end
 		if kind == "Agony" then
 			for _, n in { "Hit", "Hit2", "Parried" } do tr[n]:Stop(0) end
 			tr.Agony:Play(0.05)
@@ -484,6 +613,33 @@ local function dummy(model)
 			s.parryAt = 0
 			if parry(s, -s.side, now) then tr[if s.side == 1 then "Parry" else "Parry2"]:Play(0.04) end
 		end
+	elseif mode == "Duelist" then
+		task.spawn(function()
+			while alive do
+				task.wait(0.05)
+				local target
+				for _, o in states do
+					if o.player and o.pending and type(o.pending.idx) == "string" and not o.answered and (o.root.Position - s.root.Position).Magnitude < 60 then target = o end
+				end
+				if not target or s.clash then continue end
+				target.answered = true -- une réponse par sort
+				task.delay(1, function() target.answered = nil end)
+				local flat = Vector3.new(target.root.Position.X, s.root.Position.Y, target.root.Position.Z)
+				s.root.CFrame = CFrame.lookAt(s.root.Position, flat)
+				s.mana, s.ready.Disarm = MANA.max, nil
+				-- il attend que ton sort soit presque parti
+				local m = Cfg.M1[target.pending.idx]
+				task.wait(math.max(0, m.cast - Cfg.M1.Disarm.cast - 0.17))
+				if not begin(s, os.clock(), "Disarm") then continue end
+				tr.CastDisarm:Play(0.05)
+				task.wait(Cfg.M1.Disarm.cast)
+				if not (alive and s.pending and target.root.Parent) then continue end
+				s.pending = nil
+				local origin = s.root.CFrame * Vector3.new(0.8, 0.7, -4.5)
+				serial += 1
+				fire(s, "Disarm", origin, (target.root.Position + Vector3.new(0, 0.4, 0) - origin).Unit, "d" .. serial)
+			end
+		end)
 	elseif mode == "Shooter" then
 		task.spawn(function()
 			while alive do

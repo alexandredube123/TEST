@@ -225,6 +225,13 @@ local function newLink()
 	return l
 end
 spare[1] = newLink()
+-- couleur d'un lien : halo coloré, coeur presque blanc
+local function tint(l, c, soft)
+	for i, b in l.beams do
+		b.Color = CS(if i % 2 == 1 then c else c:Lerp(WHITE, 0.6))
+		if i % 2 == 1 then b.Transparency = NS(soft or 0.35) end
+	end
+end
 local function tipOf(char)
 	local w = char:FindFirstChild("Wand")
 	local tip = w and w:FindFirstChild("Tip")
@@ -234,6 +241,7 @@ function M.hold(caster, victim)
 	M.unhold(caster)
 	local l = table.remove(spare) or newLink()
 	l.victim, l.next, l.flash = victim, 0, 0
+	tint(l, Color3.fromRGB(190, 8, 30))
 	for _, b in l.beams do b.Enabled = true end
 	links[caster] = l
 end
@@ -243,6 +251,144 @@ function M.unhold(caster)
 	links[caster] = nil
 	for _, b in l.beams do b.Enabled = false end
 	table.insert(spare, l)
+end
+-- éclair en zigzag entre deux points
+local function zigzag(l, a, b, thin)
+	local way = b - a
+	if way.Magnitude < 0.05 then way = Vector3.yAxis * 0.05 end
+	local cf = CFrame.lookAlong(a, way)
+	for s, list in l.at do
+		for i, at in list do
+			local x = (i - 1) / (JOINTS - 1)
+			local wide = math.sin(math.pi * x) * (0.18 + 0.018 * way.Magnitude) * (if s == 2 then 1.6 else 1) * thin
+			at.WorldPosition = a + way * x + cf.RightVector * rng:NextNumber(-wide, wide) + cf.UpVector * rng:NextNumber(-wide, wide)
+		end
+	end
+end
+
+-- ---------- clash : deux éclairs qui se poussent, et une boule de lumière là où ils se touchent
+local duels = {}
+function M.clash(key, a, b, idxA, idxB)
+	local d = { a = a, b = b, x = 0.5, show = 0.5, next = 0, flash = 0, kick = 0, la = table.remove(spare) or newLink(), lb = table.remove(spare) or newLink() }
+	d.ca, d.cb = Cfg.M1[idxA].color or COLOR.own, Cfg.M1[idxB].color or COLOR.foe
+	tint(d.la, d.ca, 0.78) tint(d.lb, d.cb, 0.78)
+	for _, l in { d.la, d.lb } do for _, z in l.beams do z.Enabled = true end end
+	duels[key] = d
+	return d
+end
+function M.push(key, x, good)
+	local d = duels[key]
+	if not d then return end
+	d.x = math.clamp(x, 0, 1)
+	d.kick = if good then 1 else 0.3
+end
+function M.unclash(key, winner, loser)
+	local d = duels[key]
+	if not d then return end
+	duels[key] = nil
+	for _, l in { d.la, d.lb } do
+		for _, z in l.beams do z.Enabled = false end
+		table.insert(spare, l)
+	end
+	local body = loser and loser:FindFirstChild("Torso")
+	if body then
+		local from = winner:FindFirstChild("Torso")
+		M.impact(body.Position, from and (from.Position - body.Position).Unit or Vector3.yAxis, "Heavy", if winner == d.a then d.ca else d.cb)
+	elseif d.at then
+		M.impact(d.at, Vector3.yAxis, "Disarm", WHITE)
+	end
+end
+local function stepDuels(now, dt)
+	for key, d in duels do
+		local a, b = tipOf(d.a), tipOf(d.b)
+		if not a or not b or not d.a.Parent or not d.b.Parent then
+			M.unclash(key)
+			continue
+		end
+		d.show += (d.x - d.show) * (1 - math.exp(-9 * dt))
+		d.kick *= math.exp(-5 * dt)
+		if now < d.next then continue end
+		d.next = now + 0.033
+		local p = a:Lerp(b, 0.06 + 0.88 * d.show) + Vector3.new(0, rng:NextNumber(-0.12, 0.12), 0)
+		d.at = p
+		zigzag(d.la, a, p, 1 + d.kick)
+		zigzag(d.lb, b, p, 1 + d.kick)
+		if now > d.flash then
+			d.flash = now + 0.09
+			M.impact(p, if rng:NextNumber() < 0.5 then (a - p).Unit else (b - p).Unit, "Clash", if rng:NextNumber() < 0.5 then d.ca else d.cb)
+		end
+	end
+end
+
+-- ---------- critique : la lumière se ramasse au bout de la baguette, puis un éclat juste avant le départ
+local charges, rests = {}, {}
+local function newCharge()
+	local core = part(Vector3.one * 0.2)
+	return {
+		core = core,
+		glow = emitter(core, { Texture = TEX.glow, LockedToPart = true, Rate = 34, Lifetime = NR(0.06, 0.09), Speed = NR(0), Rotation = NR(0, 360), LightEmission = 1, LightInfluence = 0, ZOffset = 0.7, Transparency = NS(0.35) }),
+		pull = emitter(core, { Texture = TEX.spark, LockedToPart = true, Rate = 46, Lifetime = NR(0.2, 0.3), Speed = NR(-11, -7), Shape = Enum.ParticleEmitterShape.Sphere, ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface, SpreadAngle = Vector2.zero,
+			Orientation = Enum.ParticleOrientation.VelocityParallel, LightEmission = 1, LightInfluence = 0, Size = NS({ K(0, 0.1), K(1, 0.55) }), Squash = NS(1), Transparency = NS({ K(0, 1), K(0.4, 0.2), K(1, 0.6) }) }),
+		light = new("PointLight", core, { Range = 12, Brightness = 0, Shadows = false, Enabled = false }),
+	}
+end
+for i = 1, 3 do rests[i] = newCharge() end
+function M.charge(char, time)
+	for v in charges do if v.char == char then v.till = 0 end end
+	local v = table.remove(rests) or newCharge()
+	local c = Cfg.Spells.Critical.color
+	v.glow.Color, v.pull.Color, v.light.Color = CS(c), CS(c), c
+	v.glow.Enabled, v.pull.Enabled, v.light.Enabled = true, true, true
+	v.t, v.time, v.till, v.stun, v.char, v.flash = os.clock(), time, os.clock() + time, char:GetAttribute("Stun"), char, false
+	charges[v] = v
+end
+local function stepCharges(now)
+	for v in charges do
+		local tip = tipOf(v.char)
+		local x = (now - v.t) / v.time
+		if not tip or now > v.till or v.char:GetAttribute("Stun") ~= v.stun then
+			charges[v] = nil
+			v.glow.Enabled, v.pull.Enabled, v.light.Enabled = false, false, false
+			task.delay(0.35, function()
+				v.core.CFrame = AWAY
+				table.insert(rests, v)
+			end)
+			continue
+		end
+		v.core.CFrame = CFrame.new(tip)
+		v.glow.Size = NS(0.5 + 2.4 * x * x)
+		v.light.Brightness = 0.4 + 2.6 * x
+		if x > 0.8 and not v.flash then
+			v.flash = true
+			M.impact(tip, Vector3.yAxis, "Ready", Cfg.Spells.Critical.color)
+		end
+	end
+end
+
+-- ---------- parade : un trait clair suit le geste, devant le corps
+local sweeps = {}
+function M.sweep(char, side)
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local v = table.remove(blades) or newBlade()
+	bladeOn(v, true)
+	table.insert(sweeps, { v = v, root = root, side = side, t = os.clock() })
+end
+local function stepSweeps(now)
+	for i = #sweeps, 1, -1 do
+		local s = sweeps[i]
+		local x = (now - s.t - 0.04) / 0.24
+		if x >= 1 or not s.root.Parent then
+			bladeOn(s.v, false)
+			s.v.core.CFrame = AWAY
+			table.insert(blades, s.v)
+			table.remove(sweeps, i)
+		elseif x > 0 then
+			local u = 1 - (1 - math.min(x * 2.4, 1)) ^ 3
+			shape(s.v, 1 + 5.4 * u, 0.9, (1 - x) * 1.15)
+			s.v.core.CFrame = s.root.CFrame * CFrame.new(s.side * (u * 1.5 - 0.9), 0.55, -2.9) * CFrame.Angles(0, -s.side * (u * 0.8 - 0.5), s.side * 0.5)
+		end
+	end
 end
 local function stepLinks(now)
 	for caster, l in links do
@@ -362,6 +508,9 @@ function M.step(dt)
 	local now = os.clock()
 	fly(dt, now)
 	stepLinks(now)
+	stepDuels(now, dt)
+	stepCharges(now)
+	stepSweeps(now)
 	stepWounds()
 	stepMood(dt, now)
 	for i = #cuts, 1, -1 do
@@ -453,6 +602,9 @@ local KIND = {
 	Disarm = { burst = 4.6, arcs = 5, ring = 7, spark = 34, smoke = 7, light = 4 },
 	Wall = { burst = 3, arcs = 2.8, spark = 9, smoke = 5, light = 1.6 },
 	Hit = { burst = 3.6, arcs = 4, ring = 3.4, spark = 14, smoke = 6, light = 2 },
+	Heavy = { burst = 6, arcs = 6.5, ring = 9, spark = 44, smoke = 10, light = 6 },
+	Ready = { ring = 3.2, spark = 6, smoke = 0, light = 2.4 },
+	Clash = { burst = 2.2, arcs = 3.6, spark = 9, smoke = 1, light = 3.2 },
 	Curse = { arcs = 3.4, spark = 5, smoke = 1, light = 2.2, burst = 0.9 },
 	Cut = { spark = 16, smoke = 1, light = 0, dull = true },
 	Gash = { burst = 1.2, spark = 10, smoke = 4, light = 0.5 },

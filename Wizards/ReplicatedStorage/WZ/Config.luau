@@ -23,8 +23,8 @@ local C = {
 		M1_3 = id(81668263573823),
 		M1_4 = id(86913135897670),
 		-- parade : Parry chasse le sort à droite, Parry2 à gauche
-		Parry = id(96928706804726),
-		Parry2 = id(134219608019473),
+		Parry = id(77757668178761),
+		Parry2 = id(111873017185517),
 		-- touché (épaule droite ou gauche en arrière), et son propre sort paré
 		Hit = id(139631834141173),
 		Hit2 = id(73852908464166),
@@ -32,6 +32,8 @@ local C = {
 		-- sorts
 		CastDisarm = id(137356429053970),
 		CastCrucio = id(110933913037421),
+		Critical = id(75628233823648), -- R : la main vise, la baguette recule comme une corde d'arc, puis l'estoc
+		Clash = id(132248253902053), -- tenir contre le sort de l'autre
 		CrucioHold = id(97262115948758), -- tenir le sort
 		CastSectum = id(121334832900295),
 		Agony = id(98821736769511), -- celui qui subit Crucio
@@ -88,6 +90,8 @@ local C = {
 	-- stun : pendant « daze », impossible d'attaquer ; pendant « freeze » (le tout début), impossible aussi de parer, d'esquiver ou de sprinter
 	Stun = {
 		Hit = { freeze = 0.22, daze = 0.5 },
+		Heavy = { freeze = 0.5, daze = 0.95 }, -- critique reçu, ou clash perdu
+		Broken = { freeze = 0.45, daze = 1.4 }, -- ton critique vient d'être paré : grande ouverture
 		Parried = { freeze = 0.3, daze = 0.85 }, -- ton sort vient d'être paré
 		Disarmed = { freeze = 0.35, daze = 0.6 },
 	},
@@ -103,6 +107,25 @@ local C = {
 		-- casts = départ de chaque lame ; blade : largeur et angles ; bleed : dégâts par stud parcouru, par seconde sans bouger, maximum, durée, et temps immobile pour la refermer
 		Sectum = { name = "Sectumsempra", text = "Two crossing blades. The wound reopens with every step the victim takes. Standing still lets it close.", anim = "CastSectum", cast = 0.235, casts = { 0.235, 0.42 }, len = 0.84, dmg = 7, speed = 118, radius = 0.5, size = 0.8, mana = 30, cooldown = 10, life = 0.55, color = Color3.fromRGB(206, 222, 232),
 			blade = { width = 6, tilt = { 36, -36 } }, bleed = { step = 0.24, still = 0.6, max = 24, time = 7, close = 1.8 } },
+	},
+	-- critique (touche R) : lent et visible, gratuit en mana. punish : dégâts multipliés si la cible est déjà sonnée. quick : vitesse du geste juste après une parade réussie
+	-- (il est ajouté aux sorts plus bas, sans prendre de case)
+	Riposte = 1.2, -- secondes après une parade réussie pendant lesquelles R part presque tout de suite
+	-- clash : deux sorts qui se rencontrent. Chacun clique quand l'anneau touche le cercle ; le mieux calé pousse le sort de l'autre
+	Clash = {
+		beats = { 0.95, 1.6, 2.2, 2.76, 3.28, 3.76, 4.2, 4.62, 5.02 }, -- moments où l'anneau se ferme, de plus en plus serrés
+		ring = 0.7, -- secondes que met l'anneau à se fermer
+		perfect = 0.075, good = 0.16, -- écart permis, en secondes
+		push = { perfect = 0.17, good = 0.09, miss = -0.05 }, -- terrain gagné (il en faut 0,5)
+		time = 5.35, reach = 1.7, near = 7, far = 90, -- durée maximum ; à quelle distance deux sorts s'accrochent ; distance entre les deux sorciers
+		power = 0.9, tie = 0.06, -- part des dégâts des deux sorts prise par le perdant ; écart sous lequel il y a égalité
+	},
+	-- les baguettes de la boutique : aucune différence de force, seulement l'allure
+	Wands = {
+		{ id = "StandardIssue", name = "Standard Issue", text = "Plain beech, turned by the hundred. Honest, and never late." },
+		{ id = "ScholarAshwood", name = "Scholar's Ashwood", text = "Pale ash with a slim grip. It likes quiet rooms and careful hands." },
+		{ id = "IronboundDuelist", name = "Ironbound Duelist", text = "Dark oak held by iron rings. Heavy for a wand, and proud of it." },
+		{ id = "CrookedThorn", name = "Crooked Thorn", text = "Blackthorn, cut in winter. Nobody straightened it. Nobody could." },
 	},
 	Slots = { "Disarm", "Crucio", "Sectum" }, -- touche 1, 2, 3... (viendra du grimoire)
 	Parkour = {
@@ -137,6 +160,7 @@ local C = {
 	DefaultWand = "StandardIssue",
 	WandC0 = CFrame.new(0, -0.9, -0.13) * CFrame.Angles(-math.pi / 2, 0, 0),
 }
+C.Spells.Critical = { name = "Critical", anim = "Critical", cast = 0.6, len = 1.2, dmg = 18, speed = 165, radius = 0.95, size = 1.2, mana = 0, cooldown = 9, knock = 58, stun = "Heavy", punish = 1.5, quick = 1.6, color = Color3.fromRGB(214, 226, 255) }
 -- un sort s'utilise comme un M1 partout : Cfg.M1[1] ou Cfg.M1.Disarm
 setmetatable(C.M1, { __index = C.Spells })
 return C

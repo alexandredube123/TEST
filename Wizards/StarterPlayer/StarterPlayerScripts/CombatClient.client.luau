@@ -9,6 +9,7 @@ local Spell = require(WZ:WaitForChild("SpellFX"))
 local Combat, FX = WZ:WaitForChild("Combat"), WZ:WaitForChild("FX")
 local Parkour = require(WZ:WaitForChild("Parkour"))
 local Grimoire = require(WZ:WaitForChild("Grimoire"))
+local Duel = require(WZ:WaitForChild("Duel"))
 require(WZ:WaitForChild("Fumee")) -- nuages de fumée de tous les personnages
 local ctx = RS:WaitForChild("Inputs"):WaitForChild("CombatContext")
 local player = Players.LocalPlayer
@@ -46,7 +47,7 @@ end
 local function setSpeed()
 	if not me then return end
 	local now, w = os.clock(), Cfg.Walk
-	me.base = if me.agony then 0 elseif me.channel or now < me.stun then w.stun elseif now < me.parrying then w.parry elseif now < me.busy then w.attack elseif me.sprint and not me.book then w.sprint else w.base
+	me.base = if me.agony or me.clash then 0 elseif me.channel or now < me.stun then w.stun elseif now < me.parrying then w.parry elseif now < me.busy then w.attack elseif me.sprint and not me.book then w.sprint else w.base
 end
 
 -- attaque, sort, parade ou esquive : stance de combat pendant quelques secondes, puis retour au repos
@@ -69,8 +70,14 @@ local function fireShot(idx, n)
 	Combat:FireServer("Fire", origin, d, shotN)
 end
 
+-- pendant un clash, le clic pousse au lieu d'attaquer
+local function pushClash()
+	local beat, gap = Duel.press()
+	if beat then Combat:FireServer("Push", beat, gap) end
+end
 function attack()
 	local now = os.clock()
+	if me and me.clash then return pushClash() end
 	if not me or not me.armed or me.book or me.move or now < me.ready or now < me.stun or me.hum.Health <= 0 then return end
 	if now < me.daze then
 		me.queued = me.daze - now < 0.2 -- encore sonné : un clic tout à la fin est gardé
@@ -90,15 +97,26 @@ function attack()
 	launch(me.combo, "M1_" .. me.combo, now)
 end
 -- sort du grimoire : comme une attaque, avec son coût et son délai
-local function cast(slot)
-	local now, name = os.clock(), Cfg.Slots[slot]
+local function cast(slot, name)
+	local now = os.clock()
+	name = name or Cfg.Slots[slot]
 	local m = Cfg.Spells[name]
+	-- riposte : juste après une parade réussie, R coupe la fin du geste et part vite
+	local quick = m and m.quick and me and now < (me.riposte or 0) and not me.clash
+	if quick and now < me.parrying then
+		me.parrying = 0
+		if me.parry then me.parry:Stop(0.05) end
+	end
 	if not m or not me or not me.armed or me.book or me.move or now < me.ready or now < me.stun or now < me.daze or now < me.parrying or now < me.busy or me.hum.Health <= 0 then return end
 	if now < (me.cool[name] or 0) or (me.char:GetAttribute("Mana") or 0) < m.mana then return end
 	me.cool[name] = now + m.cooldown
 	me.held = if m.hold then slot else nil
 	Combat:FireServer("Cast", name)
-	launch(name, m.anim, now)
+	launch(name, m.anim, now, if quick then m.quick else 1)
+	if m.punish then
+		Spell.charge(me.char, m.cast / (if quick then m.quick else 1))
+		me.riposte = nil
+	end
 end
 -- la touche est relâchée : Crucio s'arrête
 local function letGo(slot)
@@ -129,23 +147,25 @@ local function unchannel()
 	task.delay(0.22, function() if me == owner then setSpeed() end end)
 end
 
-function launch(idx, clip, now)
+function launch(idx, clip, now, pace)
 	local m = Cfg.M1[idx]
-	me.casting, me.last, me.busy, me.queued = idx, now, now + m.len, false
-	me.face = now + m.len + 0.45 -- continue de viser un instant : le corps ne pivote pas entre deux sorts
+	pace = pace or 1
+	local len = m.len / pace
+	me.casting, me.last, me.busy, me.queued = idx, now, now + len, false
+	me.face = now + len + 0.45 -- continue de viser un instant : le corps ne pivote pas entre deux sorts
 	enterCombat()
 	if me.cur then me.cur:Stop(0.08) end
 	if me.react then me.react:Stop(0.05) end
 	me.cur = me.tr[clip]
-	me.cur:Play(0.05) -- fondu court : le coup doit claquer
+	me.cur:Play(0.05, 1, pace) -- fondu court : le coup doit claquer
 	setSpeed()
 	local owner, token = me, now
 	for n, at in m.casts or { m.cast } do
-		task.delay(at, function()
+		task.delay(at / pace, function()
 			if me == owner and me.last == token and os.clock() >= me.stun then fireShot(idx, n) end
 		end)
 	end
-	task.delay(m.len, function()
+	task.delay(len, function()
 		if me ~= owner or me.last ~= token then return end
 		setSpeed()
 		if me.queued then attack() end
@@ -172,6 +192,7 @@ local function parry()
 	me.parry = me.tr[if me.side == 1 then "Parry" else "Parry2"]
 	me.parry:Play(0.04)
 	Combat:FireServer("Parry", me.side)
+	Spell.sweep(me.char, me.side)
 	setSpeed()
 	local owner, until_ = me, me.parrying
 	task.delay(G.gesture, function()
@@ -188,6 +209,9 @@ for i = 1, #Cfg.Slots do
 	key.Pressed:Connect(function() cast(i) end)
 	key.Released:Connect(function() letGo(i) end)
 end
+ctx:WaitForChild("Critical").Pressed:Connect(function()
+	if not UIS:GetFocusedTextBox() then cast(nil, "Critical") end
+end)
 UIS.WindowFocusReleased:Connect(function()
 	if me and me.held then letGo(me.held) end
 end)
@@ -311,6 +335,7 @@ local function onChar(char)
 		end
 		setSpeed()
 	end)
+	Duel.stop()
 	Spell.feel(nil)
 	char:GetAttributeChangedSignal("Stun"):Connect(function()
 		local kind = char:GetAttribute("StunKind")
@@ -342,7 +367,48 @@ player.CharacterAdded:Connect(onChar)
 if player.Character then task.spawn(onChar, player.Character) end
 
 FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f, g, h)
-	if what == "Shot" then
+	if what == "Clash" then
+		Spell.clash(a, b, c, d, e)
+		if me and (b == me.char or c == me.char) then
+			local s = me
+			s.clash, s.channel, s.held, s.queued, s.last = a, if b == s.char then c else b, nil, false, s.last + 1e-4
+			s.stun, s.busy = math.huge, math.huge -- plus rien d'autre à faire que pousser
+			s.hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+			if s.cur then s.cur:Stop(0.08) end
+			if s.react then s.react:Stop(0.05) end
+			s.tr.Clash:Play(0.08)
+			enterCombat()
+			setSpeed()
+			Duel.start(b == s.char)
+		end
+	elseif what == "ClashPush" then
+		Spell.push(a, b, d ~= "miss")
+		if me and me.clash == a then
+			Duel.move(b)
+			if c == me.char then Duel.judge(d) end
+			shake = math.max(shake, if d == "perfect" then 0.9 elseif d == "good" then 0.5 else 0.2)
+		end
+	elseif what == "ClashEnd" then
+		Spell.unclash(a, b, c)
+		if me and me.clash == a then
+			local s, now = me, os.clock()
+			s.clash, s.channel = nil, nil
+			if s.stun == math.huge then s.stun = now end
+			if s.busy == math.huge then s.busy = now + 0.15 end
+			s.face = now + 0.5
+			s.hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+			s.tr.Clash:Stop(0.12)
+			Duel.stop()
+			shake = 1.4
+			enterCombat()
+			setSpeed()
+			task.delay(0.2, function() if me == s then setSpeed() end end)
+		end
+	elseif what == "Charge" then
+		if not (me and a == me.char) then Spell.charge(a, b) end
+	elseif what == "Sweep" then
+		if not (me and a == me.char) then Spell.sweep(a, b) end
+	elseif what == "Shot" then
 		if not (me and e == me.char) then
 			Spell.shot(a, b, c, d, nil, e, false, false, f)
 		end
@@ -366,12 +432,13 @@ FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f, g, h)
 			-- le choc fige le geste un instant, puis il repart
 			local p, now = me.parry, os.clock()
 			me.parryReady = math.min(me.parryReady, now + Cfg.Guard.reward)
+			me.riposte = now + Cfg.Riposte
 			if p and p.IsPlaying then
 				p.TimePosition = math.max(p.TimePosition, 0.1)
 				p:AdjustSpeed(0.1)
-				task.delay(0.05, function() p:AdjustSpeed(1) end)
+				task.delay(0.08, function() p:AdjustSpeed(1) end)
 			end
-			shake = 0.3
+			shake = 0.55
 		end
 	elseif what == "Disarm" then
 		Spell.disarm(a, b, c)
@@ -462,6 +529,10 @@ end)
 RunService.RenderStepped:Connect(function(dt)
 	Spell.step(dt)
 	if me and me.agony then shake = math.max(shake, 0.5) end
+	if me and me.clash then
+		shake = math.max(shake, 0.28)
+		Duel.step()
+	end
 	if shake > 0.01 then
 		shake *= math.exp(-14 * dt)
 		local r = shake * 0.02

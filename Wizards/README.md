@@ -12,11 +12,16 @@ RPG de sorciers, Angleterre 1981. Personnages R6.
 | ReplicatedStorage/WZ/Art | numéros et tailles des images de l'interface |
 | ReplicatedStorage/WZ/Hud | vie, mana et cases de sorts |
 | ReplicatedStorage/WZ/Grimoire | interface du grimoire ouvert (touche H) |
+| ReplicatedStorage/WZ/Duel | écran du clash de sorts |
+| ServerScriptService/Boutique | le marchand de The Wanders |
+| StarterPlayer/StarterPlayerScripts/WandMenu | choisir sa baguette |
 | ReplicatedStorage/WZ/SpellFX | effets des sorts |
 | ReplicatedStorage/WZ/Decor | rayons vers les murs, rebords et obstacles |
 | ReplicatedStorage/WZ/Son | sons et poussière |
 | ServerScriptService/CombatServer | serveur : tirs, sorts, désarmement, parade, mana, dégâts, baguette |
-| ServerScriptService/LookServer | serveur : sauvegarde de l'apparence |
+| ServerScriptService/LookServer | serveur : les 3 personnages, leur famille, leur prénom, leur apparence et la sauvegarde |
+| ReplicatedStorage/WZ/Families | familles, chances, bonus et prénoms |
+| StarterPlayer/StarterPlayerScripts/SlotMenu | écran de départ : choisir ou créer un personnage |
 | StarterPlayer/StarterPlayerScripts/CombatClient | touches et combat côté joueur |
 | StarterPlayer/StarterPlayerScripts/Portes | porte de The Wanders, réverbères la nuit |
 | StarterPlayer/StarterPlayerScripts/CameraMurs | la caméra ne traverse pas les murs du quartier |

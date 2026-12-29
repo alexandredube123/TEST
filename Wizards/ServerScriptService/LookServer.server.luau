@@ -67,7 +67,7 @@ local function onPlayer(player)
 		d.rolls = math.clamp(tonumber(pack.rolls) or 0, 0, 1000)
 		for i = 1, Families.Slots do
 			local s, p = pack.slots and pack.slots[tostring(i)], pack.pending and pack.pending[tostring(i)]
-			if type(s) == "table" and Families.Families[s.family] then d.slots[i] = { first = tostring(s.first), family = s.family, look = Looks.clean(s.look), made = s.made } end
+			if type(s) == "table" and Families.Families[s.family] then d.slots[i] = { first = tostring(s.first), family = s.family, look = Looks.clean(s.look), made = s.made, wand = if type(s.wand) == "string" and WZ.Wands:FindFirstChild(s.wand) then s.wand else nil } end
 			if Families.Families[p] then d.pending[i] = p end
 		end
 	elseif ok and okOld then -- premier passage : on repart de l'apparence déjà choisie avant les emplacements
@@ -91,6 +91,7 @@ local function enter(player, d, i, fresh)
 	player:SetAttribute("Look", HttpService:JSONEncode(s.look))
 	player:SetAttribute("FirstName", s.first)
 	player:SetAttribute("Family", s.family)
+	player:SetAttribute("Wand", s.wand)
 	dress(player)
 	player:SetAttribute("LookNew", fresh) -- le menu d'apparence s'ouvre pour un nouveau personnage
 end
@@ -156,6 +157,17 @@ Remote.OnServerEvent:Connect(function(player, look)
 	player:SetAttribute("Look", HttpService:JSONEncode(look))
 	player:SetAttribute("LookNew", false)
 	dress(player)
+	touch(player)
+end)
+
+-- baguette choisie chez le marchand : il faut être devant lui
+WZ:WaitForChild("WandPick").OnServerEvent:Connect(function(player, name)
+	local d, keeper = data[player], workspace:FindFirstChild("Shopkeeper")
+	local char = player.Character
+	if type(name) ~= "string" or not d or not d.current or not keeper or not char or not WZ.Wands:FindFirstChild(name) then return end
+	if (char:GetPivot().Position - keeper:GetPivot().Position).Magnitude > 18 then return end
+	d.slots[d.current].wand = name
+	player:SetAttribute("Wand", name)
 	touch(player)
 end)
 

@@ -5,9 +5,9 @@ local AT = CFrame.new(0, 0.3, 430)
 -- les images, une par matière (le fichier des modèles ne contient que les formes)
 local TEX = {
 	kit = 83020455590324, boutique = 108902596854305, bois = 120928456374300, ardoise = 108394560576146,
-	crepi = 98362147094747, brique_brun = 94394532402611, brique_rouge = 107424594127904,
+	crepi = 98362147094747, brique_brun = 94394532402611, brique_rouge = 107424594127904, haie = 99176457411858,
 }
-local ALONE = { Lampadaire = true, Cloture = true, Poteau = true, Portillon = true, Poubelle = true } -- petites pièces qui ont leur ombre
+local ALONE = { Lampadaire = true, Cloture = true, Poteau = true, Portillon = true, Poubelle = true, Haie = true, HaieHaute = true } -- petites pièces qui ont leur ombre
 local C = {}
 
 function C.kit(id)
@@ -22,8 +22,9 @@ function C.kit(id)
 		p:SetAttribute("Offset", CFrame.new(p.Position))
 		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.Massless = true, false, false, false, true
 		p.Color, p.Material = Color3.new(1, 1, 1), Enum.Material.Plastic
-		p.RenderFidelity, p.CollisionFidelity = if b == "kit" then Enum.RenderFidelity.Automatic else Enum.RenderFidelity.Precise, Enum.CollisionFidelity.Box -- les menuiseries se simplifient de loin
-		p.CastShadow = (b ~= "kit" or ALONE[a] == true) and (a ~= "WandersIn" or b == "crepi") and a ~= "WandersVitre" -- les murs de la boutique gardent la lumière dedans
+		p.RenderFidelity, p.CollisionFidelity = Enum.RenderFidelity.Precise, Enum.CollisionFidelity.Box
+		if b == "haie" then p.RenderFidelity = Enum.RenderFidelity.Automatic end -- beaucoup de feuilles : simplifiées de loin
+		p.CastShadow = (b ~= "kit" or ALONE[a] == true) and a ~= "WandersIn" and a ~= "WandersVitre"
 		if b == "vitre" then
 			p.Material, p.Transparency, p.Color, p.Reflectance = Enum.Material.Glass, 0.78, Color3.fromRGB(196, 206, 196), 0.06
 		end
@@ -51,7 +52,7 @@ end
 local WARM = Color3.fromRGB(255, 206, 140)
 local LAMPS = { -- éclairage de The Wanders, dans le repère du bâtiment : place, portée, force, couleur, ombres
 	{ Vector3.new(0, 8.6, -2), 25, 1.7, WARM, true }, { Vector3.new(-1.9, 5.3, 0.6), 9, 1, Color3.fromRGB(214, 232, 150), false },
-	{ Vector3.new(2, 19, 11.6), 8, 0.8, WARM, true }, { Vector3.new(-3.2, 8, -14), 9, 0.7, WARM, false }, { Vector3.new(-3, 9.5, 7), 9, 1.1, WARM, true },
+	{ Vector3.new(2, 19, 12.2), 12, 0.7, WARM, true }, { Vector3.new(-3.2, 8, -14), 9, 0.7, WARM, false }, { Vector3.new(-3, 9.5, 9), 13, 0.9, WARM, true },
 }
 function C.poser()
 	local P = require(kit.PlanQuartier:Clone())
