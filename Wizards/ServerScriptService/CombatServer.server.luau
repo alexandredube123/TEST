@@ -73,6 +73,14 @@ local function lineage(s)
 	end
 end
 
+---------------------------------------------------------------- santé mentale : gardée sur le joueur, elle survit à la mort
+local MAD = Cfg.Sanity
+local function spend(s, n) -- n > 0 : il s'enfonce ; n < 0 : il se calme
+	if not s.player then return end
+	local v = math.clamp((s.player:GetAttribute("Sanity") or MAD.max) - n, 0, MAD.max)
+	s.player:SetAttribute("Sanity", v)
+end
+
 local release -- lâche la victime de Crucio, ou baisse le bouclier (plus bas)
 local function register(char, player)
 	local hum = char:WaitForChild("Humanoid", 10)
@@ -91,12 +99,18 @@ local function register(char, player)
 	giveWand(char, char:GetAttribute("WandName") or player and player:GetAttribute("Wand") or Cfg.DefaultWand)
 	lineage(s)
 	char:SetAttribute("Mana", s.max)
+	if player then
+		local function mind() char:SetAttribute("Sanity", player:GetAttribute("Sanity") or MAD.max) end
+		mind()
+		s.mind = player:GetAttributeChangedSignal("Sanity"):Connect(mind)
+	end
 	CollectionService:AddTag(char, "Fighter")
 	local function gone()
 		if states[char] ~= s then return end
 		release(s)
 		if s.by then release(s.by) end
 		if s.clash then cutClash(s.clash) end
+		if s.mind then s.mind:Disconnect() end
 		states[char] = nil
 	end
 	char.Destroying:Once(gone)
@@ -121,6 +135,8 @@ local function stun(s, kind, now)
 	s.pending, s.parryUntil = nil, 0
 	release(s)
 	if s.char:GetAttribute("Travel") then return end -- en route dans le téléphone
+	s.char:SetAttribute("Broom", nil) -- touché : il tombe de son balai, ou se relève du banc
+	s.char:SetAttribute("Sit", nil)
 	if s.char:GetAttribute("Smoke") then s.char:SetAttribute("Smoke", nil) end -- un sort reçu le fait sortir de la fumée
 	s.char:SetAttribute("StunKind", kind)
 	s.char:SetAttribute("Stun", (s.char:GetAttribute("Stun") or 0) + 1)
@@ -206,6 +222,7 @@ local function stepHold(s, now, dt)
 	local h = s.hold
 	local v, m = h.victim, h.m
 	s.mana, s.spent, s.busy = s.mana - m.drain * dt, now, now + 0.1
+	spend(s, m.mad * dt)
 	v.stun, v.daze = now + 0.2, now + 0.4
 	local gap = v.root.Position - s.root.Position
 	local over = s.mana <= 0 or now - h.t > m.time or gap.Magnitude > m.range or not s.armed or (not s.keep and now - h.t > m.short)
@@ -303,7 +320,7 @@ local function charOf(inst)
 	return m and states[m]
 end
 
-local function fire(s, idx, origin, dir, id, n)
+local function fire(s, idx, origin, dir, id, n, loose) -- loose : sort dévié, sans tir à bout portant
 	local m = Cfg.M1[idx]
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -314,6 +331,7 @@ local function fire(s, idx, origin, dir, id, n)
 	}
 	table.insert(shots, p)
 	FX:FireAllClients("Shot", id, idx, origin, dir, s.char, n)
+	if loose then return end
 	-- à bout portant : rien ne doit passer entre le torse et la pointe de la baguette
 	local chest = s.root.Position + Vector3.new(0, 0.5, 0)
 	local r = workspace:Raycast(chest, origin - chest, params)
@@ -326,12 +344,13 @@ end
 
 -- spell : nom d'un sort de Cfg.Spells, ou rien pour un M1
 local function begin(s, now, spell)
-	if not s.armed or s.shield or s.hold or s.clash or s.char:GetAttribute("Smoke") or s.stun > now or s.daze > now + 0.05 or now < s.busy - 0.08 then return end
+	if not s.armed or s.shield or s.hold or s.clash or s.char:GetAttribute("Smoke") or s.char:GetAttribute("Broom") or s.char:GetAttribute("Sit") or s.stun > now or s.daze > now + 0.05 or now < s.busy - 0.08 then return end
 	local cost = if spell then Cfg.Spells[spell].mana else MANA.m1
 	if s.mana < cost then return end
 	if spell then
 		if now < (s.ready[spell] or 0) - 0.15 then return end
 		s.ready[spell] = now + Cfg.Spells[spell].cooldown
+		if Cfg.Spells[spell].mad then spend(s, Cfg.Spells[spell].mad) end -- la magie noire abîme celui qui la lance
 	end
 	local idx = spell or (if now - s.lastAtk > Cfg.ComboReset + 0.15 then 1 else s.combo % 4 + 1)
 	if not spell then s.combo = idx end
@@ -350,6 +369,7 @@ end
 ---------------------------------------------------------------- clash : deux sorts se rencontrent, les deux sorciers poussent
 local CL = Cfg.Clash
 local clashes = {}
+local CLASHES = { "Clash", "Clash2", "Clash3" }
 local function endClash(c, winner, now)
 	if not clashes[c.id] then return end
 	clashes[c.id] = nil
@@ -383,10 +403,36 @@ local function startClash(p, q, now)
 		if s.by then release(s.by) end
 		s.pending, s.parryUntil, s.clash = nil, 0, c
 		s.char:SetAttribute("Clash", true)
+		s.pose = CLASHES[math.random(#CLASHES)] -- une chance sur trois chacune
 		if not s.player then s.root.CFrame = CFrame.lookAt(s.root.Position, Vector3.new(foe.root.Position.X, s.root.Position.Y, foe.root.Position.Z)) end
 		if s.react then s.react("Clash") end
 	end
-	FX:FireAllClients("Clash", c.id, a.char, b.char, p.idx, q.idx)
+	FX:FireAllClients("Clash", c.id, a.char, b.char, p.idx, q.idx, a.pose, b.pose)
+end
+-- un des deux arrache les baguettes du lien : les deux sorts partent sur le côté et les deux sorciers sont sonnés
+local function fling(s, side, now)
+	local c = s.clash
+	if now - c.t < CL.fling.after or not clashes[c.id] then return end
+	clashes[c.id] = nil
+	local a, b = c.a, c.b
+	local from, to = a.root.Position + Vector3.new(0, 0.6, 0), b.root.Position + Vector3.new(0, 0.6, 0)
+	local mid = from:Lerp(to, 0.06 + 0.88 * c.x)
+	local across = s.root.CFrame.RightVector * side * Vector3.new(1, 0, 1)
+	FX:FireAllClients("ClashFling", c.id, s.char, across)
+	for i, x in { a, b } do
+		x.clash = nil
+		x.busy, x.stun, x.daze = now, 0, 0
+		if x.char.Parent then x.char:SetAttribute("Clash", nil) end
+		if x.react then x.react(nil) end
+	end
+	-- les deux sorts continuent leur route : ils peuvent toucher quelqu'un d'autre
+	for i, p in { c.p, c.q } do
+		serial += 1
+		local ahead = (if i == 1 then to - from else from - to) * Vector3.new(1, 0, 1)
+		local dir = (across.Unit * (if i == 1 then 1 else 0.82) + ahead.Unit * 0.22 + Vector3.new(0, if i == 1 then 0.34 else 0.16, 0)).Unit
+		fire(p.owner, p.idx, mid + across.Unit * 1.4, dir, "f" .. serial, nil, true)
+	end
+	for _, x in { a, b } do stun(x, "Flung", now) end
 end
 -- un clic de plus : x va vers 1 quand « a » gagne. Les clics trop rapides pour une main ne comptent pas
 function push(s, now)
@@ -469,7 +515,7 @@ Combat.OnServerEvent:Connect(function(player, what, a, b, c)
 	if not s then return end
 	local now = os.clock()
 	if s.clash then
-		if what == "Push" then push(s, now) end
+		if what == "Push" then push(s, now) elseif what == "Fling" then fling(s, if a == -1 then -1 else 1, now) end
 		return
 	end
 	if what == "Attack" then
@@ -503,6 +549,14 @@ Combat.OnServerEvent:Connect(function(player, what, a, b, c)
 			s.char:SetAttribute("Smoke", true)
 		else
 			s.char:SetAttribute("Smoke", nil)
+		end
+	elseif what == "Broom" then
+		if a == true then
+			if s.stun > now or s.hold or s.shield or now - (s.broomAt or 0) < Cfg.Broom.cooldown - 0.3 or s.char:GetAttribute("Sit") or s.char:GetAttribute("Smoke") then return end
+			s.broomAt, s.pending = now, nil
+			s.char:SetAttribute("Broom", true)
+		else
+			s.char:SetAttribute("Broom", nil)
 		end
 	elseif what == "Dodge" then
 		if s.stun > now or now - s.dodgeAt < Cfg.Parkour.Dodge.cooldown - 0.15 then return end
@@ -632,6 +686,7 @@ task.spawn(function()
 		for char, s in states do
 			if now - s.spent > MANA.delay then s.mana = math.min(s.max, s.mana + s.regen * dt) end
 			char:SetAttribute("Mana", math.floor(s.mana))
+			if char:GetAttribute("Sit") then spend(s, -MAD.bench * dt) end -- assis au calme, il reprend ses esprits
 		end
 	end
 end)
@@ -672,11 +727,11 @@ local function dummy(model)
 	local flip = false
 	s.react = function(kind)
 		tr.Agony:Stop(0.1)
-		tr.Clash:Stop(0.1)
+		for _, n in CLASHES do tr[n]:Stop(0.1) end
 		if not kind then return end
 		if kind == "Clash" then
 			tr.CastDisarm:Stop(0.05)
-			tr.Clash:Play(0.08)
+			tr[s.pose]:Play(0.08)
 			return
 		end
 		if kind == "Agony" then

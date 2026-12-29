@@ -8,15 +8,17 @@ Ping.OnServerEvent:Connect(function(player, on)
 end)
 Players.PlayerRemoving:Connect(function(player) readers[player] = nil end)
 while true do
-	task.wait(0.3)
+	task.wait(0.15)
 	if next(readers) then
 		local all = {}
 		for _, p in Players:GetPlayers() do
 			local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
 			if root and not p:GetAttribute("Choosing") then
 				table.insert(all, p.UserId)
-				table.insert(all, math.round(root.Position.X))
-				table.insert(all, math.round(root.Position.Z))
+				local look = root.CFrame.LookVector
+				table.insert(all, math.round(root.Position.X * 10) / 10)
+				table.insert(all, math.round(root.Position.Z * 10) / 10)
+				table.insert(all, math.round(math.deg(math.atan2(look.X, look.Z)))) -- où il regarde
 			end
 		end
 		for p in readers do Ping:FireClient(p, all) end

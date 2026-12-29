@@ -3,6 +3,7 @@
 -- Le serveur met l'attribut Smoke sur le personnage ; chez soi, SmokeLocal évite d'attendre la réponse du serveur.
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
+local Folie = require(script.Parent:WaitForChild("Folie"))
 local Players = game:GetService("Players")
 
 local SHEET = "rbxassetid://74389794139381" -- planche 4x4 de fumée
@@ -30,10 +31,22 @@ local function cloud(at, props)
 	for k, v in props do e[k] = v end
 	return new("ParticleEmitter", e, at)
 end
-local INK, ASH = Color3.fromRGB(16, 19, 24), Color3.fromRGB(44, 50, 58)
+-- la fumée a la couleur de l'esprit : blanche quand il est sain, noire quand il est fou. Rend { sombre, clair }
+local BLACK = { Color3.fromRGB(10, 9, 13), Color3.fromRGB(30, 28, 34) }
+local GREY = { Color3.fromRGB(74, 78, 86), Color3.fromRGB(112, 118, 126) }
+local PALE = { Color3.fromRGB(238, 243, 250), Color3.fromRGB(255, 255, 255) }
+local function inks(char)
+	local m = Folie.of(char)
+	if not m then return Color3.fromRGB(16, 19, 24), Color3.fromRGB(44, 50, 58) end
+	local a, b, k = PALE, GREY, m * 2
+	if m > 0.5 then a, b, k = GREY, BLACK, m * 2 - 1 end
+	return a[1]:Lerp(b[1], k), a[2]:Lerp(b[2], k)
+end
+local INK = Color3.fromRGB(16, 19, 24)
 
 local clouds = {} -- [personnage] = nuage
 local function build(char)
+	local INK, ASH = inks(char)
 	local core = new("Part", { Name = "Core", Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1, Size = Vector3.one * 0.2 }, folder)
 	local at = new("Attachment", {}, core)
 	local c = {
@@ -55,6 +68,10 @@ local function build(char)
 			trail = new("Trail", { Attachment0 = a, Attachment1 = b, FaceCamera = true, Lifetime = TRAIL * (0.6 + (i % 4) * 0.18), MinLength = 0.1, Texture = STRAND, TextureMode = Enum.TextureMode.Stretch, LightEmission = 0, LightInfluence = 0.75, Color = ColorSequence.new(INK, ASH), Transparency = NS({ K(0, 0), K(0.6, 0.2), K(1, 1) }), WidthScale = NS({ K(0, 0.7), K(0.25, 1.1), K(1, 1.5) }), Enabled = false }, core),
 		}
 	end
+	-- blanche, elle éclaire un peu ; noire, elle avale la lumière
+	local glow = 0.28 * math.max(0, 1 - 2 * (Folie.of(char) or 1))
+	for _, e in { c.head, c.body, c.veil } do e.LightEmission = glow end
+	for _, s in c.strands do s.trail.LightEmission = glow end
 	c.wind = new("Sound", { SoundId = "rbxassetid://687874741", Looped = true, Volume = 0, PlaybackSpeed = 0.9, RollOffMode = Enum.RollOffMode.InverseTapered, RollOffMinDistance = 12, RollOffMaxDistance = 120 }, core)
 	c.wind:Play()
 	clouds[char] = c
@@ -125,9 +142,9 @@ local function dress(char)
 			Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume, ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward,
 			Rate = 90 + 75 * area, Lifetime = NR(0.35, 0.95), Speed = NR(0.3, 2.2), SpreadAngle = Vector2.new(180, 180), Drag = 2.2, Acceleration = Vector3.new(0, 7, 0),
 			Size = NS({ K(0, 0.4), K(0.25, 1.05), K(1, 2.6) }), Transparency = NS({ K(0, 0.5), K(0.08, 0.1), K(0.45, 0.45), K(1, 1) }),
-			Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, color:Lerp(INK, 0.35)), ColorSequenceKeypoint.new(0.2, color:Lerp(INK, 0.82)), ColorSequenceKeypoint.new(1, ASH) }),
 			Rotation = NR(0, 360), RotSpeed = NR(-80, 80), LightEmission = 0, LightInfluence = 0.75, ZOffset = 0.25, Enabled = false,
 		}, g.slice)
+		g.tint = color
 		s.groups[name] = g
 	end
 	for _, name in LIMBS do
@@ -216,7 +233,10 @@ local function begin(c, back)
 	local s = skins[c.char] or dress(c.char)
 	c.skin, s.busy = s, true
 	c.phase, c.phaseAt, c.back = true, os.clock(), back
+	local INK, ASH = inks(c.char)
+	s.ink = INK
 	for _, g in s.groups do
+		g.smoke.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, g.tint:Lerp(INK, 0.35)), ColorSequenceKeypoint.new(0.2, g.tint:Lerp(INK, 0.82)), ColorSequenceKeypoint.new(1, ASH) })
 		for _, l in g.layers do
 			show(l, not back)
 			l.ink = if back then 1 else 0
@@ -233,6 +253,7 @@ end
 local parts, places = {}, {}
 local function evaporate(c)
 	local s = c.skin
+	local INK = s.ink
 	local past = os.clock() - c.phaseAt
 	local t, left = if c.back then past * BACK_RATE else (past - WAIT) * RATE, false
 	table.clear(parts)

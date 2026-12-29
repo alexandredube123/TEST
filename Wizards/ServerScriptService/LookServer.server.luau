@@ -55,6 +55,7 @@ local function onPlayer(player)
 	player.CharacterAdded:Connect(function(char)
 		char:WaitForChild("Head", 5)
 		if not char.Parent then char.AncestryChanged:Wait() end
+		char:SetAttribute("Cape", player:GetAttribute("Cape"))
 		dress(player)
 	end)
 	dress(player)

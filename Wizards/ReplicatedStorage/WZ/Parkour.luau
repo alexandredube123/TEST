@@ -1,5 +1,5 @@
 -- Parkour repris de Kagura : glissade, saut glissé, course sur les murs, escalade, saut de mur, rétablissement, obstacles.
--- Une seule action à la fois : me.move = nil | "Slide" | "SlideJump" | "Vault" | "Mantle" | "Climb" | "WallRun" | "Dodge" | "Roll" | "Smoke"
+-- Une seule action à la fois : me.move = nil | "Slide" | "SlideJump" | "Vault" | "Mantle" | "Climb" | "WallRun" | "Dodge" | "Roll" | "Smoke" | "Broom"
 -- Le combat regarde me.move : pas de sort ni de garde pendant une action, tout reprend dès qu'elle finit.
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -47,7 +47,7 @@ local function flatSpeed(s) return (s.root.AssemblyLinearVelocity * FLAT).Magnit
 local function sprinting(s) return s.sprint and s.hum.MoveDirection.Magnitude > 0.05 end
 local function free(s)
 	local now = os.clock()
-	return alive(s) and not s.move and now >= s.parrying and now >= s.busy and now >= s.stun
+	return alive(s) and not s.move and not s.char:GetAttribute("Sit") and now >= s.parrying and now >= s.busy and now >= s.stun
 end
 
 ---------------------------------------------------------------- entrer, jouer, sortir
@@ -787,6 +787,89 @@ local function smoke()
 	leave(s, mine)
 end
 
+---------------------------------------------------------------- balai (G) : il l'appelle, saute dessus et s'envole
+-- W suit la caméra, même vers le haut ; A, D et S aussi ; Espace monte, Ctrl descend, la course accélère. G encore : il descend
+local BROOM = Cfg.Broom
+local function fly()
+	local s, now = me, os.clock()
+	if UserInputService:GetFocusedTextBox() then return end
+	if s and s.move == "Broom" then
+		s.broomStop = true
+		return
+	end
+	if not s or not free(s) or s.clash or s.hum.Sit or now < (s.broomReady or 0) then return end
+	local root, hum, char = s.root, s.hum, s.char
+	local mine = enter(s, "Broom")
+	s.broomStop = false
+	play(s, "BroomCall")
+	Combat:FireServer("Broom", true)
+	char:SetAttribute("Broom", true) -- montré tout de suite ici ; le serveur le dit aux autres
+	s.push = Vector3.zero -- il l'attend sur place
+	hum.AutoRotate = false
+	local began, dt = now, 1 / 60
+	local function on() return token == mine and alive(s) and char:GetAttribute("Broom") end
+	while on() and os.clock() - began < BROOM.call do RunService.PreSimulation:Wait() end
+	s.push = nil
+	local velocity = root.AssemblyLinearVelocity
+	if on() then
+		hum.PlatformStand = true
+		local push, a = pusher(root)
+		push.MaxForce = 1e6
+		local align = Instance.new("AlignOrientation")
+		align.Mode, align.Attachment0, align.MaxTorque, align.Responsiveness = Enum.OrientationAlignmentMode.OneAttachment, a, 1e6, 18
+		align.CFrame = root.CFrame.Rotation
+		push.VectorVelocity, push.Parent, align.Parent = velocity, root, root
+		local riding = false
+		began = os.clock()
+		while on() and not (s.broomStop and os.clock() - began > 0.4) do
+			local time = os.clock() - began
+			if not riding and time > 1.04 - BROOM.call then
+				riding = true
+				play(s, "BroomRide")
+			end
+			local cam = workspace.CurrentCamera.CFrame
+			local _, v = wish()
+			-- la caméra est au-dessus de lui et regarde un peu vers le bas : c'est l'horizon. Il faut vraiment viser le ciel ou le sol pour monter ou piquer
+			local aim = math.asin(math.clamp(cam.LookVector.Y, -1, 1)) + math.rad(13)
+			aim = math.sign(aim) * math.max(math.abs(aim) - math.rad(9), 0) * 1.15
+			local ahead = Decor.Flat(cam.LookVector) or root.CFrame.LookVector
+			local target = (ahead * math.cos(aim) + UP * math.sin(aim)) * v.Y + cam.RightVector * v.X
+			if UserInputService:IsKeyDown(Enum.KeyCode.Space) or hum.Jump then target += UP * 0.8 end
+			if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then target -= UP * 0.8 end
+			local speed = if s.sprint then BROOM.fast else BROOM.speed
+			target = if target.Magnitude > 0.1 then target.Unit * speed else Vector3.new(0, 1.5 * math.sin(time * 2.1), 0) -- il flotte sur place
+			if time < 0.4 then target = target * 0.6 + UP * 17 end -- le balai le soulève
+			velocity = velocity:Lerp(target, 1 - math.exp(-(if time < 0.4 then 9 else BROOM.turn) * dt))
+			-- il rase le sol sans jamais le toucher
+			local height = Decor.Height(root)
+			if height < 3 then velocity = Vector3.new(velocity.X, math.max(velocity.Y, (1.1 - height) * 5), velocity.Z) end
+			push.VectorVelocity = velocity
+			local flat = Decor.Flat(velocity)
+			if flat and (velocity * FLAT).Magnitude > 4 then align.CFrame = CFrame.lookAlong(Vector3.zero, flat) end
+			dt = RunService.PreSimulation:Wait()
+		end
+		push:Destroy()
+		align:Destroy()
+		a:Destroy()
+		hum.PlatformStand = false
+	end
+	hum.AutoRotate = true
+	s.broomReady = os.clock() + BROOM.cooldown
+	char:SetAttribute("Broom", nil)
+	Combat:FireServer("Broom", false)
+	if not alive(s) then return end
+	hum:ChangeState(State.Freefall)
+	if token ~= mine then return end -- un sort l'a fait tomber
+	local flat = Decor.Flat(velocity) or root.CFrame.LookVector
+	root.CFrame = CFrame.lookAlong(root.Position, flat)
+	-- il saute du balai en gardant une partie de l'élan
+	local keep = math.min((velocity * FLAT).Magnitude * 0.6, 34)
+	root.AssemblyLinearVelocity = flat * keep + UP * math.clamp(velocity.Y * 0.5 + 8, -20, 20)
+	carry = keep
+	stop(s)
+	leave(s, mine)
+end
+
 ---------------------------------------------------------------- boucle
 function M.spawn(s)
 	token += 1
@@ -833,6 +916,7 @@ function M.bind(ctx, current)
 	jumpAction.Pressed:Connect(onJump)
 	ctx:WaitForChild("Slide").Pressed:Connect(slide)
 	ctx:WaitForChild("Smoke").Pressed:Connect(smoke)
+	ctx:WaitForChild("Broom").Pressed:Connect(fly)
 	ctx:WaitForChild("Dodge").Pressed:Connect(function()
 		local s = current()
 		if not M.roll(s) then M.dodge(s) end
@@ -847,7 +931,7 @@ function M.bind(ctx, current)
 		local k = 1 - math.exp(-9 * dt)
 		drop += ((if me.move == "Slide" then -1.5 elseif me.move == "Roll" then -0.7 elseif me.move == "Dodge" then -0.3 else 0) - drop) * k
 		roll += ((if me.move == "WallRun" then side * P.WallRun.tilt else 0) - roll) * k
-		fov += (math.clamp((flatSpeed(me) - 14) * 0.5, 0, if me.move == "Smoke" then 18 else 11) - fov) * k * 0.6
+		fov += (math.clamp((flatSpeed(me) - 14) * 0.5, 0, if me.move == "Smoke" or me.move == "Broom" then 18 else 11) - fov) * k * 0.6
 		me.hum.CameraOffset = Vector3.new(0, drop, 0)
 		local cam = workspace.CurrentCamera
 		if cam.CameraType == Enum.CameraType.Scriptable then return end -- un menu tient la caméra

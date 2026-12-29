@@ -2,6 +2,7 @@
 -- Pour changer une image : modifie TEX, rien d'autre.
 local Cfg = require(script.Parent.Config)
 local Son = require(script.Parent:WaitForChild("Son"))
+local Folie = require(script.Parent:WaitForChild("Folie"))
 local TweenService = game:GetService("TweenService")
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
@@ -99,7 +100,7 @@ local function newBlade()
 				Attachment0 = a, Attachment1 = b, FaceCamera = true, Segments = 14, Texture = tex, TextureMode = Enum.TextureMode.Stretch,
 				Color = CS(color), LightEmission = light, LightInfluence = 0, Brightness = if light > 0.5 then 2 else 1, Transparency = clear, ZOffset = z, Enabled = false,
 			})
-			table.insert(v.beams, { beam = beam, a = a, b = b, side = side, back = back, width = width, turn = a.CFrame.Rotation, clear = clear })
+			table.insert(v.beams, { beam = beam, a = a, b = b, side = side, back = back, width = width, turn = a.CFrame.Rotation, clear = clear, color = color, light = light })
 		end
 	end
 	ribbon(0.5, 1.7, TEX.blade, Color3.fromRGB(10, 12, 16), 0, NS({ K(0, 0.25), K(0.7, 0.5), K(1, 1) }), -0.2)
@@ -118,6 +119,12 @@ local function shape(v, w, k, thick)
 		r.beam.Width0, r.beam.Width1 = r.width * thick, 0
 	end
 end
+local function bladeTone(v, dark) -- la folie du lanceur noircit les lames
+	for _, r in v.beams do
+		r.beam.Color, r.beam.LightEmission = CS(r.color:Lerp(Folie.BLACK, dark * 0.95)), r.light * (1 - dark)
+	end
+	v.light.Brightness = 0.7 * (1 - dark)
+end
 local function bladeOn(v, on)
 	for _, r in v.beams do r.beam.Enabled = on end
 	v.light.Enabled = on
@@ -130,14 +137,19 @@ local cuts = {} -- traits laissés un instant sur un corps coupé
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
 
-local function paint(v, c, s)
-	local hot = c:Lerp(WHITE, 0.1)
+-- dark : 0 = lumière, 1 = magie noire. Une lumière noire n'existe pas : l'image cesse de briller et devient de l'encre
+local function paint(v, c, s, dark)
+	local hot = c:Lerp(WHITE, 0.1 * (1 - dark))
+	v.dark = dark
+	v.bolt.LightEmission, v.glow.LightEmission, v.ember.LightEmission = 1 - dark, 1 - dark, 1 - dark
+	v.light.Brightness = 1.6 * (1 - 0.9 * dark)
+	v.glow.Transparency = NS(0.45 - 0.2 * dark)
 	local w = 2.1 + s * 3.8 -- taille de l'image ; l'éclair en occupe les deux tiers
 	v.mid.Position = Vector3.new(0, 0, w * 0.52)
-	v.bolt.Color, v.bolt.Brightness = CS(c:Lerp(WHITE, 0.25)), 1.6
+	v.bolt.Color, v.bolt.Brightness = CS(c:Lerp(WHITE, 0.25 * (1 - dark))), 1.6
 	v.bolt.Size = NS({ K(0, w * 0.25), K(0.02, w), K(1, w) })
 	v.glow.Color, v.glow.Size, v.glow.Brightness = CS(hot), NS(s * 3.6), 0.8
-	v.smoke.Color, v.smoke.Size = CS(c:Lerp(Color3.fromRGB(70, 74, 80), 0.72), Color3.fromRGB(34, 36, 40)), NS({ K(0, s * 1.6), K(1, s * 4.6) })
+	v.smoke.Color, v.smoke.Size = CS(c:Lerp(Color3.fromRGB(70, 74, 80), 0.72 * (1 - dark)), Color3.fromRGB(34, 36, 40):Lerp(Folie.BLACK, dark)), NS({ K(0, s * 1.6), K(1, s * 4.6) })
 	v.ember.Color, v.ember.Brightness = CS(hot, c), 1.4
 	v.light.Color = c
 end
@@ -169,8 +181,11 @@ function M.shot(key, idx, pos, dir, speed, char, mine, parried, n)
 	if live[key] then release(key) end
 	local m = Cfg.M1[idx]
 	if not parried and (n or 1) == 1 then Son.Cue("Shot", pos) end
+	local tone, dark = Folie.shade(char, m.color)
+	if parried then tone, dark = COLOR.parry, 0 end
 	if m.blade then
 		local v = table.remove(blades) or newBlade()
+		bladeTone(v, dark)
 		local tilt = math.rad(m.blade.tilt[n or 1] or 0)
 		shape(v, 1.4, 1, 1)
 		v.core.CFrame = CFrame.lookAlong(pos, dir) * CFrame.Angles(0, 0, tilt)
@@ -179,7 +194,7 @@ function M.shot(key, idx, pos, dir, speed, char, mine, parried, n)
 		return
 	end
 	local v = table.remove(free) or newShot()
-	paint(v, parried and COLOR.parry or m.color or mine and COLOR.own or COLOR.foe, m.size)
+	paint(v, tone or (if mine then COLOR.own else COLOR.foe), m.size, dark)
 	v.core.CFrame = CFrame.lookAlong(pos, dir)
 	toggle(v, true)
 	speed = speed or m.speed
@@ -283,7 +298,7 @@ end
 local duels = {}
 function M.clash(key, a, b, idxA, idxB)
 	local d = { a = a, b = b, x = 0.5, show = 0.5, next = 0, flash = 0, kick = 0, la = table.remove(spare) or newLink(), lb = table.remove(spare) or newLink() }
-	d.ca, d.cb = Cfg.M1[idxA].color or COLOR.own, Cfg.M1[idxB].color or COLOR.foe
+	d.ca, d.cb = Folie.shade(a, Cfg.M1[idxA].color, 0.6) or COLOR.own, Folie.shade(b, Cfg.M1[idxB].color, 0.6) or COLOR.foe
 	tint(d.la, d.ca, 0.78) tint(d.lb, d.cb, 0.78)
 	for _, l in { d.la, d.lb } do for _, z in l.beams do z.Enabled = true end end
 	duels[key] = d
@@ -661,7 +676,7 @@ function M.step(dt)
 		p.v.core.CFrame = CFrame.lookAlong(p.pos, p.dir)
 		if p.heavy and now > p.wake then -- l'air se referme derrière lui, en anneaux
 			p.wake = now + 0.05
-			M.impact(p.pos - p.dir * 1.2, p.dir, "Wake", p.v.light.Color)
+			M.impact(p.pos - p.dir * 1.2, p.dir, "Wake", p.v.light.Color, p.v.dark)
 		end
 		if now - p.t > Cfg.Life + 0.5 then release(key) end
 	end
@@ -697,7 +712,7 @@ function M.stop(key, pos, normal, kind, idx, n, char)
 	if kind == "Hit" then Son.Cue(LANDED[idx] or "Land", pos) end
 	local c = p.v.light.Color
 	release(key)
-	if kind ~= "Fade" then M.impact(pos, normal, if p.blade and kind == "Wall" then "Gash" else kind, c) end
+	if kind ~= "Fade" then M.impact(pos, normal, if p.blade and kind == "Wall" then "Gash" else kind, c, p.v.dark) end
 end
 function M.has(key) return live[key] ~= nil end
 
@@ -746,30 +761,31 @@ for i = 1, 20 do
 		light = new("PointLight", p, { Range = 16, Brightness = 0, Shadows = false }),
 	}
 end
-function M.impact(pos, normal, kind, color)
+function M.impact(pos, normal, kind, color, dark)
+	dark = dark or 0
 	local k = KIND[kind]
 	local noise = NOISE[kind]
 	if noise then Son.Cue(noise[1], pos, noise[2], noise[3]) end
 	local c = k.c or color or COLOR.own
-	local hot = CS(c:Lerp(WHITE, 0.12))
+	local hot = CS(c:Lerp(WHITE, 0.12 * (1 - dark)))
 	hi = hi % #hits + 1
 	local h = hits[hi]
 	h.p.CFrame = CFrame.lookAlong(pos + normal * 0.15, normal)
 	for _, e in { "burst", "arcs", "ring" } do
 		local s = k[e]
 		if s then
-			h[e].Color, h[e].Brightness = hot, 1
+			h[e].Color, h[e].Brightness, h[e].LightEmission = hot, 1, 1 - dark
 			h[e].Size = e == "ring" and NS({ K(0, s * 0.15), K(0.35, s * 0.75), K(1, s) }) or NS(s)
 			h[e]:Emit(1)
 		end
 	end
-	h.spark.Color = CS(if k.dull then c else c:Lerp(WHITE, 0.35), c)
-	h.spark.LightEmission, h.spark.LightInfluence = if k.dull then 0 else 1, if k.dull then 0.6 else 0
+	h.spark.Color = CS(if k.dull then c else c:Lerp(WHITE, 0.35 * (1 - dark)), c)
+	h.spark.LightEmission, h.spark.LightInfluence = if k.dull then 0 else 1 - dark, if k.dull then 0.6 else 0
 	h.spark:Emit(k.spark)
 	local b = k.burst or 1.4
-	h.smoke.Color, h.smoke.Size = CS(c:Lerp(Color3.fromRGB(66, 70, 76), 0.8), Color3.fromRGB(32, 34, 38)), NS({ K(0, b * 0.35), K(1, b * 0.9) })
+	h.smoke.Color, h.smoke.Size = CS(c:Lerp(Color3.fromRGB(66, 70, 76), 0.8 * (1 - dark)), Color3.fromRGB(32, 34, 38):Lerp(Folie.BLACK, dark)), NS({ K(0, b * 0.35), K(1, b * 0.9) })
 	h.smoke:Emit(k.smoke)
-	h.light.Color, h.light.Brightness = c, k.light
+	h.light.Color, h.light.Brightness = c, k.light * (1 - 0.9 * dark)
 	TweenService:Create(h.light, TweenInfo.new(0.28), { Brightness = 0 }):Play()
 end
 

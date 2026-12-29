@@ -104,6 +104,8 @@ local function box(parent, cf, x, y, z, a, b, c, mat) solid(parent, cf * CFrame.
 local BUILD = {
 	Banc = function(m, cf)
 		put("Banc", cf, m)
+		m:SetAttribute("Origine", cf)
+		CS:AddTag(m, "Banc")
 		box(m, cf, 0, 0.9, -0.2, 6.3, 1.8, 1.9, WOOD)
 		box(m, cf, 0, 2.6, 0.85, 6.3, 1.8, 0.4, WOOD)
 	end,

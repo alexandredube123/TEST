@@ -262,6 +262,41 @@ function L.apply(char, look)
 		w.Parent = h
 		h.Parent = char
 	end
+	L.cape(char, char:GetAttribute("Cape"))
+end
+
+-- la cape, par-dessus tout le reste : nil, "Open" ou "Closed". Le manteau est enlevé dessous, et les cheveux rentrent dans le capuchon
+function L.cape(char, kind)
+	local kit = kind and script.Parent.Capes:FindFirstChild(kind)
+	local torso, head = char:FindFirstChild("Torso"), char:FindFirstChild("Head")
+	if not kit or not torso or not head then return end
+	for _, x in char:GetChildren() do
+		if x:GetAttribute("LookPart") and x.Name:find("^Coat") then x:Destroy() end
+	end
+	char:SetAttribute("Coat", nil)
+	local function wear(src, limb)
+		local p = src:Clone()
+		p:SetAttribute("LookPart", true)
+		p.CFrame = limb.CFrame * src:GetAttribute("Offset")
+		local w = Instance.new("WeldConstraint")
+		w.Part0, w.Part1 = limb, p
+		w.Parent = p
+		p.Anchored, p.Parent = false, char
+	end
+	for _, src in kit:GetChildren() do wear(src, torso) end
+	wear(script.Parent.Capes.Hood, head)
+	local hair = char:FindFirstChild("Hair")
+	if hair and hair:GetAttribute("LookPart") then
+		local at = head.CFrame:ToObjectSpace(hair.CFrame)
+		local top = at.Y + hair.Size.Y / 2
+		local k = Vector3.new(math.min(1, 1.62 / hair.Size.X), if top > 0.86 then math.max(0.7, (hair.Size.Y - top + 0.86) / hair.Size.Y) else 1, math.min(1, 1.62 / hair.Size.Z))
+		local low = at.Y - hair.Size.Y / 2
+		local w = hair:FindFirstChildOfClass("WeldConstraint")
+		w.Enabled = false
+		hair.Size *= k
+		hair.CFrame = head.CFrame * (at.Rotation + Vector3.new(at.X * k.X, low + hair.Size.Y / 2, math.clamp(at.Z * k.Z, -0.1, 0.16)))
+		w.Enabled = true
+	end
 end
 
 return L

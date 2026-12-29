@@ -45,6 +45,53 @@ local function build(rig, arm)
 	return m
 end
 
+-- la main droite passe au-dessus du bord de la feuille, sinon la baguette traverserait le papier. Rend le bras, un peu relevé
+local EDGE, OVER = 4 * W, 0.13 -- bord droit, et hauteur à laquelle la baguette le franchit (les plis montent à 0.09)
+function MapProp.lift(left, right, held, shoulder, clip, t)
+	local k = if clip == "MapOpen" then ramp(1.5, 1.74, t) elseif clip == "MapClose" then 1 - ramp(0.08, 0.4, t) else 1
+	local page = left * GRIP
+	local short = (OVER + 0.03 - page:PointToObjectSpace(held.Position).Z) * k
+	local reach = held.Position - shoulder
+	local axis = reach:Cross(page.LookVector * -1)
+	if short <= 0 or axis.Magnitude < 1e-3 then return right end
+	local turn = CFrame.new(shoulder) * CFrame.fromAxisAngle(axis.Unit, math.min(0.4, short / axis.Magnitude)) * CFrame.new(-shoulder)
+	return turn * right
+end
+
+-- torse -> main gauche (left), torse -> main sur la baguette (held). Rend la même prise, tournée pour que la pointe reste devant la carte
+function MapProp.touch(left, held, wand, clip, t)
+	local tip = wand:FindFirstChild("Tip")
+	local grip = wand:GetAttribute("Grip")
+	if not tip or not grip then return end
+	local long = (tip.Position - grip).Magnitude
+	local page = left * GRIP
+	local hand, aim = page:PointToObjectSpace(held.Position), page:VectorToObjectSpace(held.UpVector)
+	local point = hand + aim * long
+	-- hauteur voulue au-dessus du papier : libre, sauf au moment du toc
+	local tap = if clip == "MapOpen" then ramp(TAP_AT - 0.2, TAP_AT - 0.02, t) * (1 - ramp(TAP_AT + 0.1, TAP_AT + 0.3, t)) else 0
+	local over = point.X > -0.3 and point.X < 4 * W + 0.3 and math.abs(point.Y) < H + 0.4
+	local height = if over then math.max(point.Z, 0.18) else point.Z
+	local drop = 0.42 * (1 - ramp(TAP_AT - 0.16, TAP_AT, t)) + 0.3 * ramp(TAP_AT + 0.03, TAP_AT + 0.2, t) + 0.047
+	height += (drop - height) * tap
+	-- au passage du bord droit, la baguette est encore au-dessus de la feuille
+	if over and hand.X > EDGE and point.X < EDGE then
+		local part = (hand.X - EDGE) / math.max(hand.X - point.X, 0.05)
+		local need = (OVER - hand.Z * (1 - part)) / math.max(part, 0.05)
+		if tap < 1 then height = math.max(height, height + (math.min(need, hand.Z + long * 0.8) - height) * (1 - tap)) end
+	end
+	if math.abs(height - point.Z) < 0.002 and tap == 0 then return end
+	-- la pointe : sur la sphère de rayon « long » autour de la main, à cette hauteur, vers l'endroit visé
+	local gap = math.clamp(hand.Z - height, -long * 0.98, long * 0.98)
+	local flat = math.sqrt(long * long - gap * gap)
+	local goal = Vector2.new(point.X, point.Y):Lerp(TAP, tap) - Vector2.new(hand.X, hand.Y)
+	goal = if goal.Magnitude > 0.01 then goal.Unit else Vector2.new(-1, 0)
+	local want = Vector3.new(goal.X * flat, goal.Y * flat, -gap).Unit
+	local axis = aim:Cross(want)
+	if axis.Magnitude < 1e-4 then return end
+	local turn = CFrame.fromAxisAngle(page:VectorToWorldSpace(axis.Unit), math.acos(math.clamp(aim:Dot(want), -1, 1)))
+	return CFrame.new(held.Position) * turn * held.Rotation
+end
+
 function MapProp.step(rig, clip, t)
 	local arm = rig.char:FindFirstChild("Left Arm")
 	local shown, top, folds = state(clip, t)

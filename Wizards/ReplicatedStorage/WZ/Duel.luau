@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local WZ = script.Parent
 local Cfg = require(WZ:WaitForChild("Config"))
 local Art = require(WZ:WaitForChild("Art"))
+local UIS = game:GetService("UserInputService")
 local C = Cfg.Clash
 local FONT = Font.fromEnum(Enum.Font.SpecialElite)
 local W = 520
@@ -22,6 +23,7 @@ local hole = new("Frame", { Position = UDim2.fromOffset(4, 4), Size = UDim2.new(
 local ours = new("Frame", { Size = UDim2.fromScale(0.5, 1), BorderSizePixel = 0, ZIndex = 2 }, hole)
 local theirs = new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromScale(0.5, 1), BorderSizePixel = 0, ZIndex = 2 }, hole)
 local front = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.new(0, 5, 1, 0), BackgroundColor3 = Color3.fromRGB(255, 248, 230), BorderSizePixel = 0, ZIndex = 3 }, hole)
+local hint = new("TextLabel", { Name = "Hint", Position = UDim2.fromOffset(0, 110), Size = UDim2.fromOffset(W, 22), BackgroundTransparency = 1, FontFace = FONT, Text = "Flick the mouse to break away", TextSize = 18, TextColor3 = Art.CREAM, TextTransparency = 1, TextStrokeTransparency = 0.7 }, box)
 Art.piece("bar", W, { Size = UDim2.fromScale(1, 1), SliceScale = 0.33, ZIndex = 4 }, bar)
 Art.guard(gui)
 
@@ -35,6 +37,30 @@ function Duel.start(first, a, b) -- first : ce joueur est celui dont le terrain 
 	gui.Enabled = true
 end
 function Duel.stop() gui.Enabled = false end
+-- un coup de souris sec, à gauche ou à droite, arrache les deux sorts du lien
+local thrown, moves = nil, {}
+function Duel.flick(f) thrown = f end
+local before
+UIS.InputChanged:Connect(function(input)
+	if input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+	local at = input.Position
+	local dx = if UIS.MouseBehavior == Enum.MouseBehavior.Default then (if before then at.X - before.X else 0) else input.Delta.X
+	before = at
+	if not gui.Enabled or os.clock() - t0 < C.fling.after then
+		table.clear(moves)
+		return
+	end
+	local now = os.clock()
+	table.insert(moves, { now, dx })
+	while moves[1] and now - moves[1][1] > C.fling.window do table.remove(moves, 1) end
+	local sum = 0
+	for _, m in moves do sum += m[2] end
+	local far = workspace.CurrentCamera.ViewportSize.X * C.fling.sweep
+	if math.abs(sum) > far and thrown then
+		table.clear(moves)
+		thrown(if sum > 0 then 1 else -1)
+	end
+end)
 function Duel.press()
 	local now = os.clock()
 	if now - last < 0.04 then return false end
@@ -50,6 +76,7 @@ function Duel.step()
 	beat *= 0.84
 	local x = math.clamp(show, 0.01, 0.99)
 	ours.Size, theirs.Size, front.Position = UDim2.fromScale(x, 1), UDim2.fromScale(1 - x, 1), UDim2.fromScale(x, 0)
+	hint.TextTransparency = if now - t0 < C.fling.after then 1 else 0.25
 	word.TextSize = 40 + 3 * math.sin((now - t0) * 14) + 12 * beat
 	word.Rotation = 3 * beat * (if math.floor(now * 9) % 2 == 0 then 1 else -1)
 	word.TextTransparency = if now - last > 0.5 or now - t0 < 1 then 0 else 0.35

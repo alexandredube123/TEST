@@ -42,7 +42,12 @@ local C = {
 		CastDisarm = id(137356429053970),
 		CastCrucio = id(110933913037421),
 		Critical = id(75628233823648), -- R : la main vise, la baguette recule comme une corde d'arc, puis l'estoc
-		Clash = id(132248253902053), -- tenir contre le sort de l'autre
+		Clash = id(132248253902053), -- tenir contre le sort de l'autre : trois façons, une chance sur trois chacune
+		Clash2 = id(117052093049603),
+		Clash3 = id(125747168743105),
+		ClashFling = id(120393952726118), -- arracher les deux sorts sur le côté
+		SitA = id(84171268234701), SitB = id(140070371736097), SitC = id(92846892601453), -- assis sur un banc
+		BroomCall = id(135609158552344), BroomRide = id(93137014829313),
 		CrucioHold = id(97262115948758), -- tenir le sort
 		CastSectum = id(121334832900295),
 		Agony = id(98821736769511), -- celui qui subit Crucio
@@ -89,6 +94,10 @@ local C = {
 	CombatTime = 5, -- secondes en stance de combat après une attaque, un sort, une parade ou une esquive
 	Life = 2.2,
 
+	-- santé mentale, de 100 (magie blanche) à 0 (magie noire). « mad » dans un sort : ce qu'il coûte. bench : rendu par seconde, assis sur un banc
+	Sanity = { max = 100, bench = 5, twitch = 0.25 }, -- twitch : folie (0 à 1) à partir de laquelle la tête a des tics
+	-- le balai (G). call : le temps qu'il arrive ; turn : plus c'est haut, plus il tourne serré
+	Broom = { speed = 48, fast = 84, turn = 2.4, call = 0.82, cooldown = 1.2 },
 	Mana = { max = 100, m1 = 5, regen = 14, delay = 0.8, parryGain = 15 },
 
 	Guard = {
@@ -105,6 +114,7 @@ local C = {
 	-- stun : pendant « daze », impossible d'attaquer ; pendant « freeze » (le tout début), impossible aussi de parer, d'esquiver ou de sprinter
 	Stun = {
 		Hit = { freeze = 0.22, daze = 0.5 },
+		Flung = { freeze = 0.5, daze = 0.9 }, -- les deux sorts ont été jetés de côté : les deux sorciers vacillent
 		Heavy = { freeze = 0.5, daze = 0.95 }, -- critique reçu, ou clash perdu
 		Broken = { freeze = 0.45, daze = 1.4 }, -- ton critique vient d'être paré : grande ouverture
 		Parried = { freeze = 0.3, daze = 0.85 }, -- ton sort vient d'être paré
@@ -116,11 +126,11 @@ local C = {
 		Disarm = { name = "Exarmo", text = "A red bolt that throws the wand out of your opponent's hand.", anim = "CastDisarm", cast = 0.3, len = 0.74, dmg = 4, speed = 92, radius = 0.85, size = 0.95, mana = 22, cooldown = 7, knock = 24, disarm = 3, color = Color3.fromRGB(226, 38, 44) }, -- disarm : secondes sans baguette
 		-- s'il touche, garder la touche enfoncée fait durer le sort et vide la mana.
 		-- hold : drain = mana par seconde, dmg toutes les « tick » secondes, time = durée maximum, range = distance maximum, short = durée si la touche est déjà relâchée
-		Crucio = { name = "Crucio", text = "If the curse lands, hold the key: your victim cannot move while the pain lasts. It burns through your mana.", anim = "CastCrucio", cast = 0.3, len = 0.62, dmg = 4, speed = 120, radius = 0.75, size = 0.7, mana = 16, cooldown = 12, color = Color3.fromRGB(200, 14, 34),
-			hold = { drain = 26, dmg = 2, tick = 0.3, time = 4, range = 55, short = 0.45 } },
+		Crucio = { name = "Crucio", text = "If the curse lands, hold the key: your victim cannot move while the pain lasts. It burns through your mana.", anim = "CastCrucio", cast = 0.3, len = 0.62, dmg = 4, speed = 120, radius = 0.75, size = 0.7, mana = 16, cooldown = 12, mad = 14, color = Color3.fromRGB(200, 14, 34),
+			hold = { drain = 26, mad = 5, dmg = 2, tick = 0.3, time = 4, range = 55, short = 0.45 } },
 		-- deux lames croisées, larges et courtes. La plaie saigne à chaque pas de la victime ; si elle ne bouge plus, elle se referme.
 		-- casts = départ de chaque lame ; blade : largeur et angles ; bleed : dégâts par stud parcouru, par seconde sans bouger, maximum, durée, et temps immobile pour la refermer
-		Sectum = { name = "Sectumsempra", text = "Two crossing blades. The wound reopens with every step the victim takes. Standing still lets it close.", anim = "CastSectum", cast = 0.235, casts = { 0.235, 0.42 }, len = 0.84, dmg = 7, speed = 118, radius = 0.5, size = 0.8, mana = 30, cooldown = 10, life = 0.55, color = Color3.fromRGB(206, 222, 232),
+		Sectum = { name = "Sectumsempra", text = "Two crossing blades. The wound reopens with every step the victim takes. Standing still lets it close.", anim = "CastSectum", cast = 0.235, casts = { 0.235, 0.42 }, len = 0.84, dmg = 7, speed = 118, radius = 0.5, size = 0.8, mana = 30, cooldown = 10, life = 0.55, mad = 10, color = Color3.fromRGB(206, 222, 232),
 			blade = { width = 6, tilt = { 36, -36 } }, bleed = { step = 0.24, still = 0.6, max = 24, time = 7, close = 1.8 } },
 		-- la baguette éclaire. Un appui l'allume, un autre l'éteint
 		Lumos = { name = "Lumos", text = "Light at the tip of your wand. Press again to put it out.", anim = "CastLumos", cast = 0.24, len = 0.42, mana = 4, cooldown = 0.6, light = true, color = Color3.fromRGB(214, 232, 255) },
@@ -137,6 +147,7 @@ local C = {
 		fastest = 15, -- clics comptés par seconde, au maximum : un logiciel de clic ne sert à rien
 		time = 4.5, reach = 3.2, near = 6, far = 90, -- durée maximum ; à quelle distance deux sorts s'accrochent ; distance entre les deux sorciers
 		together = 0.45, -- deux sorts commencés à moins de ça l'un de l'autre se bloquent, même de près
+		fling = { after = 0.6, sweep = 0.12, window = 0.16 }, -- coup de souris qui dévie tout : pas avant « after » secondes ; part de la largeur de l'écran à traverser, en « window » secondes
 		power = 0.9, tie = 0.05, -- part des dégâts des deux sorts prise par le perdant ; écart sous lequel il y a égalité
 	},
 	-- les baguettes de la boutique : aucune différence de force, seulement l'allure

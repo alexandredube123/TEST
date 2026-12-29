@@ -13,15 +13,16 @@ local PI = math.pi
 
 -- geste : durée du passage vers lui (secondes). Tout le reste (repos, marche...) est de la locomotion
 local FADE = {
-	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Critical = 0.1, Clash = 0.1, CastCrucio = 0.08, CrucioHold = 0.12, CastSectum = 0.08, CastProtego = 0.05, ProtegoHold = 0.08, CastLumos = 0.1, Agony = 0.09, Door = 0.1, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, BookOpen = 0.12, BookRead = 0.12, BookClose = 0.1, MapOpen = 0.12, MapRead = 0.12, MapClose = 0.1, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
+	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Critical = 0.1, Clash = 0.1, Clash2 = 0.1, Clash3 = 0.1, ClashFling = 0.05, SitA = 0.34, SitB = 0.34, SitC = 0.34, BroomCall = 0.12, BroomRide = 0.16, CastCrucio = 0.08, CrucioHold = 0.12, CastSectum = 0.08, CastProtego = 0.05, ProtegoHold = 0.08, CastLumos = 0.1, Agony = 0.09, Door = 0.1, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, BookOpen = 0.12, BookRead = 0.12, BookClose = 0.1, MapOpen = 0.12, MapRead = 0.12, MapClose = 0.1, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
 	Slide = 0.13, SlideJump = 0.11, Vault = 0.13, Mantle = 0.12, WallUp = 0.07, Climb = 0.15, WallRunLeft = 0.16, WallRunRight = 0.16,
 	SmokeIn = 0.08, SmokeOut = 0.05, DodgeL = 0.08, DodgeR = 0.08, DodgeB = 0.08, DodgeF = 0.08, Roll = 0.12, RollB = 0.12, RollL = 0.12, RollR = 0.12,
 }
-local PLANTED = { Agony = true, Clash = true, Slide = true, SlideJump = true, Vault = true, Mantle = true, WallUp = true, Climb = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, SmokeOut = true, DodgeL = true, DodgeR = true, DodgeB = true, DodgeF = true, Roll = true, RollB = true, RollL = true, RollR = true } -- les jambes viennent du clip
-local FREE_LEGS = { WallUp = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, Roll = true, RollB = true, RollL = true, RollR = true } -- acrobaties : elles suivent le torse exactement
+local PLANTED = { Agony = true, Clash = true, Clash2 = true, Clash3 = true, ClashFling = true, SitA = true, SitB = true, SitC = true, BroomCall = true, BroomRide = true, Slide = true, SlideJump = true, Vault = true, Mantle = true, WallUp = true, Climb = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, SmokeOut = true, DodgeL = true, DodgeR = true, DodgeB = true, DodgeF = true, Roll = true, RollB = true, RollL = true, RollR = true } -- les jambes viennent du clip
+local FREE_LEGS = { BroomRide = true, WallUp = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, Roll = true, RollB = true, RollL = true, RollR = true } -- acrobaties : elles suivent le torse exactement
 local ARM_LAG = { Vault = 0.08, SlideJump = 0.1, WallRunLeft = 0.1, WallRunRight = 0.1, Slide = 0.08 }
 -- en mouvement, seul ce bras fait le geste : le reste continue de marcher ou de courir
 local WAND_ARM = { ["Right Arm"] = true, Katana = true }
+local AWAY = { SitA = true, SitB = true, SitC = true, BroomCall = true, BroomRide = true } -- la baguette attend à la hanche
 local ONE_ARM = { Draw = WAND_ARM, Sheathe = WAND_ARM, Door = { ["Left Arm"] = true } }
 local STANCES = { Idle = true, IdleFree = true, Combat = true }
 local WALK = { Idle = "Walk", IdleFree = "WalkFree", Combat = "CombatWalk" }
@@ -244,6 +245,35 @@ function Corps.hop(char)
 	if rigs[char] then rigs[char].wasAir = false end
 end
 
+-- la folie : de petits coups de tête, de plus en plus souvent. Un ressort très raide, frappé au hasard
+local rng = Random.new()
+local function twitch(rig, dt)
+	local mad = 1 - (rig.char:GetAttribute("Sanity") or 100) / Cfg.Sanity.max
+	local w = rig.tic
+	if not w then
+		w = { a = Vector3.zero, v = Vector3.zero, at = 0 }
+		rig.tic = w
+	end
+	local from = Cfg.Sanity.twitch
+	if mad > from then
+		local k = (mad - from) / (1 - from)
+		if w.at == 0 then w.at = rig.clock + rng:NextNumber(0.5, 4) end
+		if rig.clock > w.at then
+			local hard = (0.55 + 0.75 * k) * rng:NextNumber(0.7, 1.2)
+			local way = if rng:NextNumber() < 0.5 then -1 else 1
+			w.v += Vector3.new(rng:NextNumber(-4, 5), way * rng:NextNumber(5, 13), way * rng:NextNumber(4, 13)) * hard
+			w.at = rig.clock + (if rng:NextNumber() < 0.2 + 0.3 * k then rng:NextNumber(0.09, 0.2) else (9 - 7.6 * k) * rng:NextNumber(0.5, 1.4)) -- parfois deux ou trois de suite
+		end
+	else
+		w.at = 0
+	end
+	for _ = 1, 2 do
+		w.v += (w.a * -340 - w.v * 21) * dt / 2
+		w.a += w.v * dt / 2
+	end
+	return w.a
+end
+
 local function step(rig, dt)
 	local motors, root = rig.motors, rig.root
 	dt = math.clamp(dt, 1 / 500, 0.1)
@@ -408,10 +438,21 @@ local function step(rig, dt)
 	end
 	tilt += 15 * rig.steer
 	yaw += math.rad(12) * rig.steer
+	-- en vol : le balai pique, se cabre et se couche dans les virages ; le corps suit d'un bloc
+	if current == "BroomRide" then
+		local climb = if speed + math.abs(velocity.Y) > 6 then math.atan2(velocity.Y, math.max(speed, 14)) else 0
+		rig.flyP = approach(rig.flyP or 0, -math.deg(climb) * 0.8, 5, dt)
+		rig.flyR = approach(rig.flyR or 0, math.clamp(rate / 2.4, -1, 1) * 34, 4, dt)
+		pitch, tilt, yaw = rig.flyP, rig.flyR, 0
+	else
+		rig.flyP, rig.flyR = 0, 0
+	end
 	local lean = CFrame.Angles(-math.rad(pitch), 0, 0) * CFrame.Angles(0, 0, math.rad(tilt)) * CFrame.Angles(0, yaw, 0)
+	rig.lean, rig.seat = lean, nil
 	local rootMotor, neck = motors.Torso, motors.Head
 	local torso = rootMotor.C0.Rotation * pose.Torso * rootMotor.C1.Rotation:Inverse()
 	local body = CFrame.new(torso.Position + Vector3.new(0, rig.dip * free, 0)) * lean * torso.Rotation
+	rig.seat = body.Position
 	pose.Torso = rootMotor.C0.Rotation:Inverse() * body * rootMotor.C1.Rotation
 
 	-- inertie des bras : ils traînent au départ, dépassent un peu à l'arrêt, flottent dans les sauts
@@ -433,7 +474,8 @@ local function step(rig, dt)
 	-- la tête continue de regarder devant, et regarde un peu dans le virage
 	local head = (torso * neck.C0 * pose.Head * neck.C1.Rotation:Inverse()).Rotation
 	local base = body * neck.C0
-	pose.Head = base:Inverse() * CFrame.new(base.Position) * CFrame.Angles(0, yaw * 0.3 + 0.2 * rig.turn * influence, 0) * head * neck.C1.Rotation
+	local tic = twitch(rig, dt)
+	pose.Head = base:Inverse() * CFrame.new(base.Position) * CFrame.Angles(tic.X, yaw * 0.3 + 0.2 * rig.turn * influence + tic.Y, tic.Z) * head * neck.C1.Rotation
 
 	-- jambes
 	rig.guard = approach(rig.guard, if stance == "Combat" and rig.sprint < 0.5 then 1 else 0, 9, dt)
@@ -515,7 +557,7 @@ local function step(rig, dt)
 		end
 		rig.held, rig.open = held, open
 		-- la baguette passe à la hanche le temps de la lecture : les deux mains sont libres
-		local stash = current == "BookRead" or (current == "BookOpen" and t > 0.2) or (current == "BookClose" and t < 0.7)
+		local stash = AWAY[current] or current == "BookRead" or (current == "BookOpen" and t > 0.2) or (current == "BookClose" and t < 0.7)
 		local hip = rig.char:FindFirstChild("WandHip")
 		if stash ~= (rig.stash or false) and wand and hip then
 			rig.stash = stash
@@ -550,6 +592,16 @@ local function step(rig, dt)
 	-- la carte : les deux mains la déplient, puis la baguette sort de l'étui pour la réveiller
 	local mapping = current == "MapOpen" or current == "MapRead" or current == "MapClose"
 	if mapping or rig.map then MapProp.step(rig, mapping and current or nil, action and action.time or 0) end
+	if mapping and rig.map and wand and wand.Transparency < 1 and motors.Katana and pose.Katana and pose["Right Arm"] and pose["Left Arm"] then
+		-- la pointe se pose sur le papier et ne le traverse jamais, quelle que soit la longueur de la baguette
+		local R, L = motors["Right Arm"], motors["Left Arm"]
+		local right, left = R.C0 * pose["Right Arm"] * R.C1:Inverse(), L.C0 * pose["Left Arm"] * L.C1:Inverse()
+		right = MapProp.lift(left, right, right * motors.Katana.C0 * pose.Katana, R.C0.Position, current, action.time)
+		pose["Right Arm"] = R.C0:Inverse() * right * R.C1
+		local held = right * motors.Katana.C0 * pose.Katana
+		local fixed = MapProp.touch(left, held, wand, current, action.time)
+		if fixed then pose.Katana = (right * motors.Katana.C0):Inverse() * fixed end
+	end
 	local thigh = rig.char:FindFirstChild("WandHip")
 	if wand and thigh and (mapping or rig.mapWand) then
 		if mapping and not rig.mapWand and (wand.Transparency == 0 or thigh.Transparency == 0) then

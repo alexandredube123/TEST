@@ -13,6 +13,11 @@ local Carte = require(WZ:WaitForChild("Carte"))
 local Telephone = require(WZ:WaitForChild("Telephone"))
 local Groupe = require(WZ:WaitForChild("Groupe"))
 local Duel = require(WZ:WaitForChild("Duel"))
+local Folie = require(WZ:WaitForChild("Folie"))
+local Cape = require(WZ:WaitForChild("Cape"))
+require(WZ:WaitForChild("Balai"))
+local Banc = require(WZ:WaitForChild("Banc"))
+local Panneau = require(WZ:WaitForChild("Panneau"))
 require(WZ:WaitForChild("Fumee")) -- nuages de fumée de tous les personnages
 local ctx = RS:WaitForChild("Inputs"):WaitForChild("CombatContext")
 local player = Players.LocalPlayer
@@ -68,7 +73,8 @@ local function fireShot(idx, n)
 	if d.Magnitude < 1 or d.Unit:Dot(look) < 0.15 then d = look end
 	d = d.Unit
 	shotN += 1
-	Spell.impact(origin, d, "Muzzle")
+	local tone, dark = Folie.shade(me.char, Cfg.M1[idx].color)
+	Spell.impact(origin, d, "Muzzle", tone, dark)
 	Spell.shot(player.UserId .. ":" .. shotN, idx, origin, d, nil, me.char, true, false, n)
 	Combat:FireServer("Fire", origin, d, shotN)
 end
@@ -310,6 +316,7 @@ local function closeBook(cut) -- cut : lâché tout de suite (coup reçu, esquiv
 	local s = me
 	if not s or not s.book or (s.book ~= "read" and not cut) then return end
 	if s.thing == "Phone" then return Telephone.leave(true) end
+	if s.thing == "Bench" then return Banc.leave() end
 	local thing = THINGS[s.thing]
 	thing.ui.close()
 	if thing.ui.leave then thing.ui.leave() end
@@ -357,7 +364,9 @@ end
 
 Parkour.bind(ctx, function() return me end)
 Telephone.start(function() return me end)
+Banc.start(function() return me end)
 Groupe.start(ctx)
+Panneau.start(ctx)
 
 local function onChar(char)
 	local hum = char:WaitForChild("Humanoid")
@@ -406,7 +415,7 @@ local function onChar(char)
 		s.parrying, s.busy, s.queued = 0, 0, false
 		s.last += 1e-4 -- le sort en préparation est annulé
 		enterCombat()
-		if not s.move then
+		if not s.move and os.clock() - (s.flung or 0) > 0.6 then -- celui qui a dévié garde son geste
 			s.flip = not s.flip
 			if s.react then s.react:Stop(0.05) end
 			s.react = s.tr[if kind ~= "Hit" then "Parried" elseif s.flip then "Hit" else "Hit2"]
@@ -427,18 +436,47 @@ end
 player.CharacterAdded:Connect(onChar)
 if player.Character then task.spawn(onChar, player.Character) end
 
+-- fin d'un clash, gagné, perdu ou dévié : il retrouve ses commandes
+local function endClash()
+	local s, now = me, os.clock()
+	s.clash, s.channel = nil, nil
+	if s.stun == math.huge then s.stun = now end
+	if s.busy == math.huge then s.busy = now + 0.15 end
+	s.face, s.still = 0, now + 0.6 -- il reste face à l'autre le temps de reprendre ses esprits
+	s.hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+	if s.grapple then s.grapple:Stop(0.12) end
+	Duel.stop()
+	enterCombat()
+	setSpeed()
+	task.delay(0.2, function() if me == s then setSpeed() end end)
+end
+Duel.flick(function(side)
+	if me and me.clash then Combat:FireServer("Fling", side) end
+end)
 FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f, g, h)
-	if what == "Clash" then
+	if what == "ClashFling" then
+		Spell.unclash(a)
+		if me and me.clash == a then
+			endClash()
+			shake = 2
+			if b == me.char then
+				me.flung = os.clock()
+				me.tr.ClashFling:Play(0.03)
+			end
+		end
+	elseif what == "Clash" then
 		Spell.clash(a, b, c, d, e)
 		if me and (b == me.char or c == me.char) then
 			local s = me
 			unshield()
-			s.clash, s.channel, s.held, s.queued, s.last = a, if b == s.char then c else b, nil, false, s.last + 1e-4
+			s.clash, s.foe, s.held, s.queued, s.last = a, if b == s.char then c else b, nil, false, s.last + 1e-4
+			s.channel = nil
 			s.stun, s.busy = math.huge, math.huge -- plus rien d'autre à faire que pousser
 			s.hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
 			if s.cur then s.cur:Stop(0.08) end
 			if s.react then s.react:Stop(0.05) end
-			s.tr.Clash:Play(0.08)
+			s.grapple = s.tr[(if b == s.char then f else g) or "Clash"]
+			s.grapple:Play(0.08)
 			enterCombat()
 			setSpeed()
 			Duel.start(b == s.char, d, e)
@@ -452,18 +490,8 @@ FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f, g, h)
 	elseif what == "ClashEnd" then
 		Spell.unclash(a, b, c)
 		if me and me.clash == a then
-			local s, now = me, os.clock()
-			s.clash, s.channel = nil, nil
-			if s.stun == math.huge then s.stun = now end
-			if s.busy == math.huge then s.busy = now + 0.15 end
-			s.face = now + 0.5
-			s.hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
-			s.tr.Clash:Stop(0.12)
-			Duel.stop()
+			endClash()
 			shake = 1.4
-			enterCombat()
-			setSpeed()
-			task.delay(0.2, function() if me == s then setSpeed() end end)
 		end
 	elseif what == "Charge" then
 		if not (me and a == me.char) then Spell.charge(a, b) end
@@ -574,10 +602,20 @@ RunService.PreSimulation:Connect(function(dt)
 			me.root.CFrame *= CFrame.Angles(0, math.clamp(angle * (1 - math.exp(-11 * dt)), -9 * dt, 9 * dt), 0)
 		end
 	end
-	local free = not active and not easing and (not me.move or me.move == "SlideJump")
+	-- clash : les deux se font face et ne tournent plus, même avec la souris verrouillée
+	local foe = (me.clash or os.clock() < (me.still or 0) and not me.move) and me.foe and me.foe:FindFirstChild("HumanoidRootPart")
+	if foe then active, easing = false, false end
+	local free = not foe and not active and not easing and (not me.move or me.move == "SlideJump")
 	if free ~= me.free then
 		me.free = free
 		me.hum.AutoRotate = free
+	end
+	if foe then
+		local d = (foe.Position - me.root.Position) * Vector3.new(1, 0, 1)
+		if d.Magnitude > 0.5 then
+			me.root.CFrame = me.root.CFrame:Lerp(CFrame.lookAlong(me.root.Position, d.Unit), 1 - math.exp(-22 * dt))
+			me.root.AssemblyAngularVelocity = Vector3.zero
+		end
 	end
 	if active and me.hum.Health > 0 then
 		local pos = me.root.Position
@@ -591,6 +629,8 @@ end)
 
 RunService.RenderStepped:Connect(function(dt)
 	Spell.step(dt)
+	Folie.step(dt)
+	Cape.step(dt)
 	if me and me.agony then shake = math.max(shake, 0.5) end
 	if me and me.clash then
 		shake = math.max(shake, 0.28)

@@ -12,7 +12,7 @@ return {
 	{ "Banc", -57, 75.5, -48, 1 },
 	{ "Fontaine", 68, 66, 42.7, 1 },
 	{ "PoubelleParc", 72.6, 62.5, 0, 1 },
-	{ "PoubelleParc", 39.5, 46.5, 0, 1 },
+	{ "PoubelleParc", 38.8, 52.1, 0, 1 },
 	{ "PoubelleParc", 2.5, 74.8, 0, 1 },
 	{ "Platane", 73, 68, 162.3, 0.98 },
 	{ "Platane", 29, 49.5, 301.6, 0.8 },
