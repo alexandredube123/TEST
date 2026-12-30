@@ -271,13 +271,22 @@ end
 -- la cape, par-dessus tout le reste : nil, "Open" (capuche baissée, masque à la hanche) ou "Closed" (capuche relevée, masque sur le visage).
 -- Le manteau est enlevé dessous. Ici, seulement l'état de départ ; Cape fait bouger la capuche, le masque et les cheveux
 L.MaskHip = CFrame.new(-0.1, 0.02, 0.04) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(0, 0, math.rad(7))
--- le visage et les lunettes s'effacent sous le masque : rien ne dépasse autour
+-- sous le masque, le visage et les lunettes s'effacent mais la tête reste, toute noire : la capuche n'a jamais l'air vide
+local NIGHT = Color3.fromRGB(5, 5, 6)
 function L.masked(char, on)
 	for _, x in char:GetChildren() do
 		if not (x.Name == "Face" or x.Name:find("^Eye") or x.Name:find("^Glasses")) or not x:GetAttribute("LookPart") then continue end
 		for _, p in { x, table.unpack(x:GetChildren()) } do
 			if not (p:IsA("BasePart") or p:IsA("Decal")) then continue end
-			if on then
+			if p.Name == "Face" then
+				if on then
+					p:SetAttribute("Bare", p:GetAttribute("Bare") or p.Color)
+					p.Color = NIGHT
+				elseif p:GetAttribute("Bare") then
+					p.Color = p:GetAttribute("Bare")
+					p:SetAttribute("Bare", nil)
+				end
+			elseif on then
 				p:SetAttribute("Clear", p:GetAttribute("Clear") or p.Transparency)
 				p.Transparency = 1
 			elseif p:GetAttribute("Clear") then

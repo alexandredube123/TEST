@@ -218,7 +218,7 @@ local function fall(char, kind)
 		local limb, short = char[name], name:gsub(" ", "")
 		if name == "Head" then
 			local plate = char:FindFirstChild("Face")
-			local bare = not plate or plate.Transparency >= 1 -- sous le masque, pas de visage
+			local bare = not plate or plate.Transparency >= 1 or plate:GetAttribute("Bare") -- sous le masque, pas de visage
 			layers(name, "Head", plate or limb, name, if bare then nil else plate:GetChildren())
 			if plate then vanish(plate) end
 		else

@@ -186,7 +186,7 @@ local function dress(char)
 	if head then
 		group("Head", "Head", head, face or head, nil, (face or head).Color:Lerp(INK, 0.25))
 		for _, d in face and face:GetChildren() or {} do
-			if d:IsA("Decal") then
+			if d:IsA("Decal") and d.Transparency < 1 then
 				for _, l in s.groups.Head.layers do
 					local e = d:Clone()
 					e.Parent = l.part

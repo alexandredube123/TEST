@@ -12,7 +12,10 @@ local SOL = {
 	["3"] = { M.Rock, 108798147684978, 102734839290722, 14 }, ["4"] = { M.LeafyGrass, 81368623112447, 100201587175532, 15 }, ["5"] = { M.Mud, 125167304827606, 138507989000071, 19 },
 }
 local MATT = "rbxassetid://140105206199378"
-local PIERRE = { mur = { 71161367406973, 128683067675089 }, roche = { 108798147684978, 102734839290722 }, paves = { 109536814681552, 138294134591971 } }
+local PIERRE = { mur = { 71161367406973, 128683067675089 }, roche = { 108798147684978, 102734839290722 }, paves = { 109536814681552, 138294134591971 },
+	mur2 = { 129860923067623, 95542858675946 }, dalle = { 107402821756825, 98865107904530 }, terre = { 125167304827606, 138507989000071 }, trottoir = { 117553725759736, 130994430844975 },
+	eglise = { 120311908796716, 73524760038076 }, dallage = { 117729101635214, 123588861759643 }, enduit = { 94989128606732, 115948598594430 }, vitrail = { 83037178336195, 113159984584617 },
+	toit = { 70675672586646, 99693593028232 }, chene = { 109584816097986, 103915478565589 }, fer = { 121850841295088, 137895900207967 } }
 
 function C.matieres()
 	for _, s in SOL do
@@ -54,9 +57,9 @@ function C.sol(dh)
 				end
 				for j = 1, wz do
 					local a, b = x0 + i, z0 + j
-					local y = h[b][a] + (if dh then dh[b][a] else 0)
+					local y = h[b][a] - 2 + (if dh then dh[b][a] else 0) -- mesuré : Roblox dessine la surface 2 studs au-dessus du remplissage de la case
 					local m = SOL[Plan.m:sub((b - 1) * Plan.nx + a, (b - 1) * Plan.nx + a)][1]
-					local ravin = b > 60 and a > 16 and a < 132
+					local ravin = b > 65 and a > 16 and a < 132
 					for k = 1, ny do
 						local bas = (k - 2) * 4 -- première case : -4 à 0
 						local o = math.clamp((y - bas) / 4, 0, 1)
@@ -102,7 +105,7 @@ function C.mesure(dh)
 			for b = math.max(j - 1, 1), math.min(j + 1, Plan.nz) do
 				for a = math.max(i - 1, 1), math.min(i + 1, Plan.nx) do lo, hi = math.min(lo, h[b][a]), math.max(hi, h[b][a]) end
 			end
-			if hi - lo > 5 then table.insert(steep, { j, i }) else flat, sum = flat + 1, sum + out[j][i] end
+			if hi - lo > 3.5 then table.insert(steep, { j, i }) else flat, sum = flat + 1, sum + out[j][i] end
 		end
 	end
 	for _, q in steep do out[q[1]][q[2]] = sum / flat end
@@ -113,6 +116,9 @@ end
 function C.kit(ids)
 	local dir = kit:FindFirstChild("Pieces") or Instance.new("Folder")
 	dir.Name, dir.Parent = "Pieces", kit
+	for _, p in dir:GetChildren() do
+		if not p.Name:match("^E_") then p:Destroy() end -- l'église se recharge à part, voir C.eglise
+	end
 	for _, id in ids do
 		local m = game:GetService("InsertService"):LoadAsset(id)
 		for _, p in m:GetDescendants() do
@@ -120,12 +126,12 @@ function C.kit(ids)
 			p:ClearAllChildren()
 			local old = dir:FindFirstChild(p.Name)
 			if old then old:Destroy() end
-			local mat = p.Name:match("__(.+)$") or (if p.Name:match("^Allee") then "paves" else "roche")
+			local mat = p.Name:match("__(%a+%d?)")
 			local s = Instance.new("SurfaceAppearance")
-			s.ColorMap, s.NormalMap, s.RoughnessMap, s.Parent = url(PIERRE[mat][1]), url(PIERRE[mat][2]), MATT, p
+			s.ColorMap, s.NormalMap, s.RoughnessMap, s.Parent = url(PIERRE[mat][1]), if PIERRE[mat][2] > 0 then url(PIERRE[mat][2]) else "", MATT, p
 			p.TextureID, p.Material, p.Color = "", M.Slate, Color3.new(1, 1, 1)
 			p.Anchored, p.CanTouch = true, false
-			p.CollisionFidelity = if p.Name:match("^Falaise") or p.Name:match("^Pilier") or p.Name:match("^Bloc") or p.Name == "Dalle" then Enum.CollisionFidelity.Hull else Enum.CollisionFidelity.Box
+			p.CollisionFidelity = if p.Name:match("__roche") and not p.Name:match("^W_") then Enum.CollisionFidelity.Hull else Enum.CollisionFidelity.Box
 			p.RenderFidelity = Enum.RenderFidelity.Automatic
 			p:SetAttribute("Offset", p.Position)
 			p.Parent = dir
@@ -178,12 +184,103 @@ function C.pieces()
 			for i = 1, 8 do bloc(d, cf * CFrame.new(0, i * 0.75 * e.Y - 1.5, -(i - 0.5) * 1.45 - 0.2), Vector3.new(7.4 * e.X, 3, 2), "Marche") end
 		end
 	end
-	for i = 1, 3 do
-		local p = dir["Allee" .. i]:Clone()
-		p.CFrame = CFrame.new(p:GetAttribute("Offset"))
+	-- d'un seul tenant : le chemin, ses bords, les trottoirs, la paroi. Leur collision est faite de plaques simples
+	for _, src in dir:GetChildren() do
+		if not src.Name:match("^W_") then continue end
+		local p = src:Clone()
+		p.CFrame = CFrame.new(src:GetAttribute("Offset"))
 		p:SetAttribute("Offset", nil)
-		p.CanCollide, p.CanQuery, p.CastShadow = false, false, false
-		p.Parent = place.Chemin
+		p.CanCollide, p.CanQuery = false, false
+		p.CastShadow = p.Name:match("Paroi") ~= nil
+		p.Parent = if p.CastShadow then place.Rochers else place.Chemin
+	end
+	for _, q in Plan.paroi do bloc(place.Collisions, CFrame.new(q[1], q[2], q[3]) * CFrame.Angles(0, math.rad(q[4]), 0), Vector3.new(q[5], q[6], q[7]), "Paroi").Material = M.Rock end
+	for _, q in Plan.allee do
+		bloc(place.Collisions, CFrame.new(q[1], q[2], q[3]) * CFrame.Angles(0, math.rad(q[4]), 0) * CFrame.Angles(0, 0, math.rad(q[5])) * CFrame.new(0, -0.5, 0), Vector3.new(q[6], 1, q[7]), "Rue").Material = M.Cobblestone
+	end
+end
+-- L'ÉGLISE. Repère : a d'ouest en est, y en haut, s vers le sud ; posée sur l'esplanade
+local LIEU = CFrame.new(58, 34, 830)
+function C.eglise(id)
+	local dir, B = kit.Pieces, require(script.Parent.PlanEgliseBat)
+	if id then
+		for _, p in dir:GetChildren() do if p.Name:match("^E_") then p:Destroy() end end
+		local m = game:GetService("InsertService"):LoadAsset(id)
+		for _, p in m:GetDescendants() do
+			if not p:IsA("MeshPart") then continue end
+			p:ClearAllChildren()
+			local mat = p.Name:match("__(%a+%d?)")
+			local cire = p.Name:match("Cierges")
+			p.TextureID, p.Material, p.Color = "", (if mat == "chene" then M.Wood elseif mat == "fer" then M.Metal else M.Slate), Color3.new(1, 1, 1)
+			if cire then
+				p.Material, p.Color = M.SmoothPlastic, Color3.fromRGB(226, 214, 180)
+			else
+				local s = Instance.new("SurfaceAppearance")
+				s.ColorMap, s.NormalMap, s.RoughnessMap, s.Parent = url(PIERRE[mat][1]), url(PIERRE[mat][2]), if mat == "fer" then url(81197166622902) else MATT, p
+			end
+			p.Anchored, p.CanTouch, p.CanCollide, p.CanQuery = true, false, false, false
+			p.CollisionFidelity, p.RenderFidelity = Enum.CollisionFidelity.Box, Enum.RenderFidelity.Precise
+			p:SetAttribute("Offset", p.Position)
+			p.Parent = dir
+		end
+		m:Destroy()
+	end
+	local place = workspace.Eglise
+	for _, n in { "Batiment", "BatimentCollisions" } do
+		local d = place:FindFirstChild(n)
+		if d then d:Destroy() end
+		d = Instance.new("Folder")
+		d.Name, d.Parent = n, place
+	end
+	local bat, murs = place.Batiment, place.BatimentCollisions
+	for _, src in dir:GetChildren() do
+		if not src.Name:match("^E_") or src.Name:match("Battant") then continue end
+		local p = src:Clone()
+		p.Name = src.Name:gsub("__.*", ""):gsub("E_", "")
+		p.CFrame = LIEU * CFrame.new(src:GetAttribute("Offset"))
+		p:SetAttribute("Offset", nil)
+		p.CastShadow = not src.Name:match("vitrail") and not src.Name:match("Cierges") and not src.Name:match("Sols")
+		p.Parent = bat
+	end
+	local MAT = { marche = M.Slate, banc = M.Wood, sol = M.Slate, toit = M.Slate, mur = M.Slate, objet = M.Slate }
+	for _, q in B.col do
+		local p = bloc(murs, LIEU * TOUR * CFrame.new(q[1], q[2], q[3]) * CFrame.Angles(math.rad(q[4]), math.rad(q[5]), math.rad(q[6])), Vector3.new(q[7], q[8], q[9]), "Eglise_" .. q[10])
+		p.Material = MAT[q[10]] or M.Slate
+	end
+	-- les deux battants du porche : même étiquette que les portes du Quartier
+	local a, s, w, y0 = table.unpack(B.porte)
+	local bois, fer = dir["E_Battant__chene"], dir["E_Battant__fer"]
+	for i = 1, 2 do
+		-- repère du battant : x va du milieu de la porte vers sa charnière
+		local rep = LIEU * TOUR * CFrame.new(a, 0, s - 1.1) * CFrame.Angles(0, if i == 1 then 0 else math.pi, 0) * CFrame.new(0.005, 0, if i == 1 then 0 else -0.35)
+		local p = bois:Clone()
+		p.Name, p.CFrame = "Battant", rep * CFrame.new(bois:GetAttribute("Offset"))
+		p:SetAttribute("Offset", nil)
+		local f = fer:Clone()
+		f.Name, f.CFrame = "Ferrures", rep * CFrame.new(fer:GetAttribute("Offset"))
+		f:SetAttribute("Offset", nil)
+		p.Parent = bat
+		f:SetAttribute("Suit", p.CFrame:ToObjectSpace(f.CFrame))
+		f.Parent = p
+		p:SetAttribute("Angle", 95)
+		p:AddTag("Porte")
+	end
+	for _, q in B.lum do
+		-- la lumière traverse les murs : on la rapproche du milieu et on la coupe avant la façade
+		local choeur = q[1] > 72
+		local s2 = if choeur then q[3] * 0.55 elseif math.abs(q[3]) > 12 then math.sign(q[3]) * 15.5 else q[3]
+		local p = bloc(bat, LIEU * TOUR * CFrame.new(q[1], q[2], s2), Vector3.one * 0.2, "Lueur")
+		p.CanCollide, p.CanQuery = false, false
+		local l = Instance.new("PointLight")
+		l.Color, l.Range, l.Brightness, l.Parent = Color3.fromRGB(255, 186, 116), if choeur then 7.5 else 10, 0.95, p
+		l.Shadows = true
+	end
+	for _, q in { { 34, 13, 0 }, { 47, 13, 0 }, { 60, 13, 0 }, { 82, 13, 0 }, { 12.5, 7, 0 }, { 12.5, 18, 0 }, { 12.5, 29, 0 }, { 12.5, 40, 0 } } do -- le jour gris qui passe par les vitraux
+		local p = bloc(bat, LIEU * TOUR * CFrame.new(q[1], q[2], q[3]), Vector3.one * 0.2, "Jour")
+		p.CanCollide, p.CanQuery = false, false
+		local l = Instance.new("PointLight")
+		l.Color, l.Range, l.Brightness, l.Parent = Color3.fromRGB(186, 200, 214), if q[1] > 80 or q[1] < 20 then 10 else 20, if q[1] < 20 then 0.5 else 0.3, p
+		l.Shadows = true
 	end
 end
 local TRONC = { Platane = 1.1, Tilleul = 0.9, Automne = 1.05, Mort = 1.1 }
