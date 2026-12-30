@@ -16,7 +16,6 @@ local DOWN = { hood = { 0.28, 0.68 }, take = 0.97, put = 1.40 }
 local UP = { take = 0.30, put = 0.70, hood = { 0.98, 1.44 }, hair = 1.42 }
 -- la pointe : un seul os, au bout de la capuche. Baissée, elle bascule en arrière et pend sous la nuque
 local TIP = CFrame.new(0, 0.8, 0.7) * CFrame.Angles(math.rad(80), 0, 0)
-local GAP = { 0.1, 0.44 } -- capuche baissée, la cape s'ouvre devant : en haut, puis à l'ourlet
 local Looks = require(script.Parent:WaitForChild("Looks"))
 local HIP = Looks.MaskHip -- le masque accroché à la cuisse gauche
 local cloths = {} -- [personnage] = tissu
@@ -69,16 +68,7 @@ local function build(char, part)
 			local flat = CFrame.fromMatrix(Vector3.zero, x, y, z)
 			turn[i] = { flat:Inverse() * (off * bone.CFrame).Rotation, bone.CFrame:Inverse() }
 		end
-		-- le bord de devant de chaque pan recule quand la capuche est baissée
-		local gap
-		if P.out == -1 then
-			gap = {}
-			for i in rest do
-				local col, r = (i - 1) // ROWS, (i - 1) % ROWS
-				gap[i] = Vector3.new((if P.name == "D" then 1 else -1) * (1 - col / (P.cols - 1)) * (GAP[1] + (GAP[2] - GAP[1]) * r / (ROWS - 1)), 0, 0)
-			end
-		end
-		table.insert(c.panels, { base = rest, gap = gap, rest = table.clone(rest), bones = bones, pos = pos, old = old, len = len, wide = wide, turn = turn, cols = P.cols, out = P.out })
+		table.insert(c.panels, { rest = rest, bones = bones, pos = pos, old = old, len = len, wide = wide, turn = turn, cols = P.cols, out = P.out })
 	end
 	-- la capuche : sa place relevée est celle du modèle, l'autre est dans Capuche
 	local up, turn, bones = {}, {}, {}
@@ -108,6 +98,14 @@ local function build(char, part)
 	if tip then
 		local rest = off * tip.CFrame
 		c.tip = { bone = tip, rest = rest, low = TIP * rest.Rotation, back = tip.CFrame:Inverse(), a = 0, v = 0 }
+	end
+	c.epaules = {}
+	for _, n in { "EpD", "EpG" } do
+		local bone = part:FindFirstChild(n)
+		if bone then
+			local rest = off * bone.CFrame
+			table.insert(c.epaules, { bone = bone, limb = if n == "EpD" then "Right Arm" else "Left Arm", side = math.sign(rest.X), at = rest.Position, turn = rest.Rotation, back = (off * bone.CFrame):Inverse(), up = 0, out = 0 })
+		end
 	end
 	c.on = char:GetAttribute("Cape") == "Closed"
 	c.k = if c.on then 1 else 0 -- 1 : relevée
@@ -163,11 +161,36 @@ local function hood(c, dt)
 		s.weld.C0 = s.from:Lerp(s.to, s.t * s.t * (3 - 2 * s.t))
 		if s.t >= 1 then c.slide = nil end
 	end
-	if c.open ~= 1 - c.k then
-		c.open = 1 - c.k
-		for _, p in c.panels do
-			if p.gap then for i, g in p.gap do p.rest[i] = p.base[i] + g * c.open end end
+end
+-- la toile posée sur les épaules : elle se soulève avec les bras, et le haut du dos recule quand un coude passe derrière
+-- la ligne qui entre dans le bras, et jusqu'où il va dans cette direction (repère du torse) ; nil : le bras n'est pas là
+local function reach(arm, half, from, way)
+	local o, d = arm:PointToObjectSpace(from), arm:VectorToObjectSpace(way)
+	local low, high = -math.huge, math.huge
+	for _, k in { "X", "Y", "Z" } do
+		if math.abs(d[k]) < 1e-4 then
+			if math.abs(o[k]) > half[k] then return nil end
+		else
+			local a, b = (-half[k] - o[k]) / d[k], (half[k] - o[k]) / d[k]
+			low, high = math.max(low, math.min(a, b)), math.min(high, math.max(a, b))
 		end
+	end
+	return if low < high then high else nil
+end
+local HALF = Vector3.new(0.52, 1.02, 0.52)
+local function shoulders(c, dt)
+	local torso = c.torso.CFrame
+	for _, e in c.epaules do
+		local limb = c.char:FindFirstChild(e.limb)
+		if not limb then continue end
+		local arm = torso:ToObjectSpace(limb.CFrame)
+		local top, back = 1.02, 0
+		for _, z in { -0.3, 0, 0.3 } do top = math.max(top, reach(arm, HALF, Vector3.new(e.side * 1.3, 0, z), Vector3.yAxis) or 0) end
+		for _, y in { 0.25, 0.6 } do back = math.max(back, reach(arm, HALF, Vector3.new(e.side * 1.3, y, 0), Vector3.zAxis) or 0) end
+		local k = 1 - math.exp(-28 * dt)
+		e.up += (math.min(math.atan2(top - 1.02, 0.3), 1.35) - e.up) * k
+		e.out += (math.clamp(back - 0.54, 0, 0.7) - e.out) * k
+		e.bone.Transform = e.back * (CFrame.new(e.at + Vector3.new(0, 0.05 * e.up, 0)) * CFrame.Angles(0, 0, e.side * e.up) * e.turn)
 	end
 end
 local function drawHood(c, dt)
@@ -242,7 +265,11 @@ local function simulate(c, dt)
 		for i, q in pos do
 			local r = (i - 1) % ROWS
 			if r == 0 then
-				old[i], pos[i] = q, spin:VectorToWorldSpace(rest[i])
+				local at0 = rest[i]
+				if p.out == 1 and math.abs(at0.X) > 1.1 then -- le coin du haut, derrière le bras
+					for _, e in c.epaules do if e.side == math.sign(at0.X) then at0 += Vector3.new(0, 0, e.out) end end
+				end
+				old[i], pos[i] = q, spin:VectorToWorldSpace(at0)
 				continue
 			end
 			local col = (i - 1) // ROWS
@@ -385,6 +412,7 @@ function Cape.step(dt)
 				simulate(c, STEP)
 			end
 		end
+		shoulders(c, math.min(dt, 0.1))
 		draw(c)
 		drawHood(c, math.min(dt, 1 / 30))
 	end

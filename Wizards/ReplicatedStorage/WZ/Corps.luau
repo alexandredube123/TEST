@@ -292,7 +292,7 @@ local function step(rig, dt)
 			if t.serial > best then action, best = { name = name, time = t.track.TimePosition, serial = t.serial }, t.serial end
 		end
 	end
-	-- coupé en deux : chaque membre va là où la physique a mis son morceau
+	-- mort : chaque membre va là où la physique l'a mis
 	if Coupe.of(rig.char) then
 		local at, base = Coupe.step(rig.char, dt), root.CFrame
 		local torso = at.Torso

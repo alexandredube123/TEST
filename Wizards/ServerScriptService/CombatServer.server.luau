@@ -306,8 +306,6 @@ local together -- deux sorts lancés en même temps (plus bas)
 
 ---------------------------------------------------------------- les morts
 -- kind : « Slain », il tombe mort et reste là ; « Dust », il s'efface en poussière ; « Cut », il est tranché. La chute, la poussière et les morceaux sont faits chez les joueurs, d'après l'attribut Slain
-local ground = RaycastParams.new()
-ground.FilterType = Enum.RaycastFilterType.Exclude
 local function vanish(char) -- plus rien à voir : la poussière est partie
 	task.delay(3.4, function()
 		for _, x in char:GetDescendants() do
@@ -315,7 +313,6 @@ local function vanish(char) -- plus rien à voir : la poussière est partie
 		end
 	end)
 end
-local TweenService = game:GetService("TweenService")
 -- un mort ne touche plus rien ; les morceaux d'un corps tranché (faits chez les joueurs) touchent le décor, les vivants et les autres morceaux, jamais les membres d'origine
 local Physics = game:GetService("PhysicsService")
 Physics:RegisterCollisionGroup("Dead")
@@ -344,28 +341,16 @@ function slay(s, kind, dir, at, up)
 	s.bleed, s.pending = nil, nil
 	for _, a in { "Broom", "Sit", "Smoke", "Lumos", "Bleed" } do char:SetAttribute(a, nil) end
 	s.hum.BreakJointsOnDeath = false
-	if kind ~= "Cut" then char:SetAttribute("Slain", kind) end
-	-- il fait face au sort, les pieds au sol, et ne bouge plus de là
-	ground.FilterDescendantsInstances = CollectionService:GetTagged("Fighter")
-	local r = workspace:Raycast(root.Position, Vector3.new(0, -60, 0), ground)
-	local feet = if r then Vector3.new(root.Position.X, r.Position.Y + 3, root.Position.Z) else root.Position
-	local flat = -dir * Vector3.new(1, 0, 1)
+	-- son élan, le sens du coup, et l'endroit où il était : les joueurs font tomber le corps à partir de là. Aucune animation
+	local v = root.AssemblyLinearVelocity
+	char:SetAttribute("Momentum", if v.Magnitude > 70 then v.Unit * 70 else v)
+	char:SetAttribute("CutDir", dir)
+	if kind == "Cut" then cleave(char, root, at or root.Position + Vector3.new(0, 0.3, 0), up or Vector3.yAxis, dir) end
 	root.Anchored = true
-	if kind == "Cut" then
-		-- tranché : il reste exactement là où il était, même en l'air. Les morceaux tombent tout seuls
-		cleave(char, root, at or root.Position + Vector3.new(0, 0.3, 0), up or Vector3.yAxis, dir)
-	else
-		local face = if flat.Magnitude > 0.05 then CFrame.lookAlong(Vector3.zero, flat.Unit) else root.CFrame.Rotation
-		local drop = root.Position.Y - feet.Y
-		root.CFrame = face + (if drop > 0.6 then root.Position else feet)
-		if drop > 0.6 then -- tué en l'air : il tombe d'abord
-			TweenService:Create(root, TweenInfo.new(math.sqrt(2 * drop / 190), Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = face + feet }):Play()
-		end
-	end
 	for _, p in char:GetDescendants() do
 		if p:IsA("BasePart") then p.CanCollide, p.CanQuery, p.CanTouch, p.CollisionGroup = false, false, false, "Dead" end
 	end
-	if kind == "Cut" then char:SetAttribute("Slain", kind) end -- en dernier : la place de la lame est déjà connue des joueurs
+	char:SetAttribute("Slain", kind) -- en dernier : tout le reste est déjà connu des joueurs
 	s.hum.Health = 0
 	if kind == "Dust" then vanish(char) else corpses[char] = root end
 	char.Destroying:Once(function() corpses[char] = nil end)
@@ -626,7 +611,7 @@ Combat.OnServerEvent:Connect(function(player, what, a, b, c, d, e)
 		fire(s, q.idx, a, b.Unit, player.UserId .. ":" .. c, n)
 		-- il vise un mort : on le note, et le sort s'arrête sur lui
 		local p = shots[#shots]
-		if m.kill and p and p.owner == s and p.pos == a and typeof(d) == "Instance" and corpses[d] and typeof(e) == "Vector3" and (e - corpses[d].Position).Magnitude < 11 and (e - a):Dot(p.dir) > 0 then p.prey, p.goal = d, a + p.dir * (e - a):Dot(p.dir) end
+		if m.kill and p and p.owner == s and p.pos == a and typeof(d) == "Instance" and corpses[d] and typeof(e) == "Vector3" and ((e - corpses[d].Position) * Vector3.new(1, 0, 1)).Magnitude < 40 and (e - a):Dot(p.dir) > 0 then p.prey, p.goal = d, a + p.dir * (e - a):Dot(p.dir) end
 	elseif what == "Parry" then
 		parry(s, if a == -1 then -1 else 1, now)
 	elseif what == "Smoke" then
@@ -732,11 +717,9 @@ RunService.PreSimulation:Connect(function(dt)
 					if (b - p.goal):Dot(p.dir) > -1 then near = p.goal end
 				elseif not p.prey then
 					local ab = b - a
-					for k = 0, 4 do -- couché sur le dos, la tête loin derrière là où il se tenait
-						local c = root.CFrame * Vector3.new(0, -2.5, k * 1.05)
-						local q = a + ab * math.clamp((c - a):Dot(ab) / ab:Dot(ab), 0, 1)
-						if (q - c).Magnitude < 1.9 then near = q break end
-					end
+					local c = root.Position - Vector3.new(0, 2.5, 0) -- le corps est tombé à peu près là
+					local q = a + ab * math.clamp((c - a):Dot(ab) / ab:Dot(ab), 0, 1)
+					if (q - c).Magnitude < 3.2 then near = q end
 				end
 				if not near then continue end
 				used = true

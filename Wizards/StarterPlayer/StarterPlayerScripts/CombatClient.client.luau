@@ -142,7 +142,7 @@ local function shield(slot, now)
 		if me == s and s.shield == mark and not s.char:GetAttribute("Shield") then unshield() end
 	end)
 end
--- sort du grimoire : comme une attaque, avec son coût et son délai. slot : la touche, 1 à 4 ; avec Ctrl, c'est la deuxième rangée de la barre
+-- sort du grimoire : comme une attaque, avec son coût et son délai. slot : la touche, 1 à 4 ; Ctrl change de page
 local function cast(slot, name)
 	local now = os.clock()
 	name = name or Barre.list[slot + (if Barre.second() then Barre.ROW else 0)]

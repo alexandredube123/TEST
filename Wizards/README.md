@@ -29,7 +29,7 @@ RPG de sorciers, Angleterre 1981. Personnages R6.
 | StarterPlayer/StarterPlayerScripts/LookMenu | menu d'apparence (touche M) |
 | ReplicatedStorage/WZ/Folie | santé mentale : couleur de la magie, coins de l'écran |
 | ReplicatedStorage/WZ/Cape | tissu des capes, capuche, masque et cheveux |
-| ReplicatedStorage/WZ/Coupe | un corps tranché par Secarer : morceaux, physique, visée des cadavres |
+| ReplicatedStorage/WZ/Coupe | toutes les morts : corps mou, corps tranché par Secarer, visée des cadavres |
 | ReplicatedStorage/WZ/Sang | plaies qui coulent, gouttes, flaques |
 | ReplicatedStorage/WZ/Barre | ordre des huit sorts, lu par tout le monde |
 | ReplicatedStorage/WZ/Capuche | place de la capuche baissée |

@@ -99,8 +99,19 @@ local LIMBS = { "Torso", "Right Arm", "Left Arm", "Right Leg", "Left Leg" }
 -- [groupe] = { départ, durée } en secondes : les pieds d'abord, les cheveux en dernier
 local WHEN = {
 	["Right Leg"] = { 0, 0.25 }, ["Left Leg"] = { 0.03, 0.25 }, ["Right Arm"] = { 0.12, 0.27 }, ["Left Arm"] = { 0.15, 0.27 },
-	Torso = { 0.15, 0.27 }, CoatTorso = { 0.17, 0.27 }, CoatRightArm = { 0.14, 0.27 }, CoatLeftArm = { 0.17, 0.27 }, Head = { 0.36, 0.22 }, Hair = { 0.38, 0.24 },
+	Mask = { 0.4, 0.2 }, Torso = { 0.15, 0.27 }, CoatTorso = { 0.17, 0.27 }, CoatRightArm = { 0.14, 0.27 }, CoatLeftArm = { 0.17, 0.27 }, Head = { 0.36, 0.22 }, Hair = { 0.38, 0.24 },
 }
+-- sous une capuche relevée, la tête nue ne se montre jamais : elle s'efface d'abord, cachée, et revient en dernier
+local HOODED = { away = { -0.2, 0.05 }, back = { 0.56, 0.05 }, hip = { 0.06, 0.22 } }
+local function when(s, name, back)
+	if s.hooded and name == "Head" then return if back then HOODED.back else HOODED.away end
+	if name == "Mask" and not s.hooded then return HOODED.hip end -- accroché à la hanche, il part avec la jambe
+	return WHEN[name]
+end
+-- la cape n'a pas de couches, elle bouge trop : son tissu se troue, de l'ourlet vers la capuche. Six étapes : intacte, cinq images trouées, plus rien
+local WORN = script.Parent:WaitForChild("CapeWorn")
+task.spawn(function() game:GetService("ContentProvider"):PreloadAsync(WORN:GetChildren()) end)
+local CLOTH = { 0.03, 0.6 } -- début et fin
 local BACK_RATE = 1.5 -- il se reforme plus vite qu'il ne se défait
 local WAIT, RATE = 0.12, 1.25 -- il se ramasse d'abord ; le corps part ensuite, pendant qu'il tourne
 local CHAR, WARM = 0.075, 0.12 -- une couche noircit juste avant de partir ; au retour, elle arrive noire puis reprend sa couleur
@@ -115,6 +126,14 @@ local TINT = { -- couleur de la fumée au moment où elle quitte le tissu : { ha
 }
 local COAT = { Corduroy = Color3.fromRGB(104, 66, 40), Jean = Color3.fromRGB(78, 102, 128) }
 
+local function worn(s, k)
+	if not s.cape or s.tear == k then return end
+	s.tear = k
+	local want = if k == 0 or k == 6 then s.cloth[0] else s.cloth[k]
+	for _, x in s.cloth do if x ~= want then x.Parent = nil end end
+	want.Parent = s.cape
+	s.cape.LocalTransparencyModifier = if k == 6 then 1 else 0
+end
 local skins = {} -- [personnage] = ses couches, gardées d'une fois à l'autre
 local function dress(char)
 	local s = { groups = {}, hide = {}, box = Instance.new("Folder") }
@@ -180,13 +199,28 @@ local function dress(char)
 		local sa = hair and hair:FindFirstChildOfClass("SurfaceAppearance")
 		if style and hair.Transparency < 1 and Layers:FindFirstChild("Hair" .. style .. "_1") then group("Hair", "Hair" .. style, head, hair, sa, sa and sa.Color:Lerp(INK, 0.75) or INK) end
 	end
+	local mask, cape = char:FindFirstChild("Mask"), char:FindFirstChild("Cape")
+	s.hooded = char:GetAttribute("Cape") == "Closed"
+	if mask then group("Mask", "Mask", mask, mask, mask:FindFirstChildOfClass("SurfaceAppearance"), Color3.fromRGB(128, 104, 80)) end
+	local cloth = cape and cape:FindFirstChildOfClass("SurfaceAppearance")
+	if cloth then
+		s.cape, s.cloth, s.tear = cape, { [0] = cloth }, 0
+		for i = 1, 5 do s.cloth[i] = WORN[tostring(i)]:Clone() end
+		-- la fumée sort de tout le tissu
+		s.puffs = new("ParticleEmitter", {
+			Texture = SHEET, FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4, FlipbookMode = Enum.ParticleFlipbookMode.OneShot, Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume,
+			Rate = 190, Lifetime = NR(0.35, 0.9), Speed = NR(0.3, 2.4), SpreadAngle = Vector2.new(180, 180), Drag = 2.2, Acceleration = Vector3.new(0, 7, 0), Size = NS({ K(0, 0.5), K(0.25, 1.3), K(1, 2.9) }), Transparency = NS({ K(0, 0.55), K(0.08, 0.15), K(0.45, 0.5), K(1, 1) }),
+			Rotation = NR(0, 360), RotSpeed = NR(-80, 80), LightEmission = 0, LightInfluence = 0.75, Enabled = false,
+		}, new("Part", { Name = "Drape", Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1, Size = Vector3.new(2.6, 3.6, 0.5) }, s.box))
+	end
 	-- tout ce qui disparaît d'un coup au moment de l'échange ; yeux et baguette partent avec leur membre
 	for _, x in char:GetDescendants() do
 		if (x:IsA("BasePart") or x:IsA("Decal")) and x.Name ~= "HumanoidRootPart" then
 			local top = x
 			while top.Parent and top.Parent ~= char do top = top.Parent end
 			local n = top.Name
-			table.insert(s.hide, { x, if n == "Wand" then "Right Arm" elseif n == "WandHip" or n == "Holster" then "Right Leg" elseif n:find("^Book") then "Torso" elseif n:find("^Eye") or n:find("^Glasses") then "Head" else nil, n == "Cape" or n == "Mask" or n:find("^Clasp") ~= nil })
+			if n == "Cape" then continue end
+			table.insert(s.hide, { x, if n == "Wand" then "Right Arm" elseif n == "WandHip" or n == "Holster" or n:find("^Book") then "Belt" elseif n:find("^Clasp") then "Torso" elseif n:find("^Eye") or n:find("^Glasses") then "Head" elseif n == "Mask" then "Mask" else nil })
 		end
 	end
 	skins[char] = s
@@ -216,10 +250,13 @@ local function restore(c)
 	local s = c.skin
 	if not s then return end
 	hide(s, nil, false)
+	hide(s, "Belt", false)
 	for name, g in s.groups do
 		hide(s, name, false)
 		g.smoke.Enabled = false
 	end
+	worn(s, 0)
+	if s.puffs then s.puffs.Enabled = false end
 	c.phase = nil
 	s.busy = false
 	-- les dernières bouffées finissent de monter avant qu'on range tout
@@ -250,7 +287,11 @@ local function begin(c, back)
 		g.gone = back
 	end
 	hide(s, nil, true)
+	hide(s, "Belt", back)
+	s.belt = back
 	for name in s.groups do hide(s, name, back) end
+	worn(s, if back then 6 else 0)
+	if s.puffs then s.puffs.Color = ColorSequence.new(INK, ASH) end
 	s.box.Parent = folder
 end
 local parts, places = {}, {}
@@ -262,7 +303,7 @@ local function evaporate(c)
 	table.clear(parts)
 	table.clear(places)
 	for name, g in s.groups do
-		local w, n = WHEN[name], #g.layers
+		local w, n = when(s, name, c.back), #g.layers
 		local u = (t - w[1]) / w[2] -- où en est le bord, de 0 (pieds du membre) à 1 (haut)
 		local cf = g.base.CFrame * g.offset
 		for k, l in g.layers do
@@ -298,6 +339,22 @@ local function evaporate(c)
 			g.gone = gone
 			hide(s, name, gone)
 		end
+		if name == "Torso" then -- la ceinture est tout en bas du torse : elle part avec les premières couches, sinon la sangle flotte dans le vide
+			local bare = if c.back then u < 0.12 else u > 0.12
+			if bare ~= s.belt then
+				s.belt = bare
+				hide(s, "Belt", bare)
+			end
+		end
+	end
+	if s.cape then
+		local u = (t - CLOTH[1]) / (CLOTH[2] - CLOTH[1])
+		local k = math.clamp(math.floor(u * 6) + 1, 0, 6)
+		worn(s, if c.back then 6 - k else k)
+		if k < 6 then left = true end
+		s.puffs.Enabled = u > -0.05 and u < 1
+		table.insert(parts, s.puffs.Parent)
+		table.insert(places, s.cape.CFrame * CFrame.new(0, 0.9 * (if u > 0.75 then 1 else 0) - 0.7, 0.35))
 	end
 	workspace:BulkMoveTo(parts, places, Enum.BulkMoveMode.FireCFrameChanged)
 	if not left then
@@ -307,6 +364,7 @@ local function evaporate(c)
 			c.phase = nil
 			-- plus rien ne suit le corps : sans ça, la dernière bouffée continuerait de sortir là où il est parti
 			for _, g in s.groups do g.smoke.Enabled = false end
+			if s.puffs then s.puffs.Enabled = false end
 		end
 	end
 end
@@ -315,6 +373,7 @@ end
 -- les mêmes couches que pour la fumée. Rien ne revient
 local ASHES, BONE = Color3.fromRGB(148, 140, 126), Color3.fromRGB(206, 196, 174)
 local CRUMBLE = { -- { départ, durée } en secondes
+	Mask = { 0.3, 0.45 },
 	Hair = { 0.3, 0.4 }, Head = { 0.34, 0.45 }, CoatRightArm = { 0.5, 0.6 }, CoatLeftArm = { 0.58, 0.6 }, ["Right Arm"] = { 0.52, 0.6 }, ["Left Arm"] = { 0.6, 0.6 },
 	CoatTorso = { 0.62, 0.75 }, Torso = { 0.64, 0.75 }, ["Right Leg"] = { 1.15, 0.65 }, ["Left Leg"] = { 1.24, 0.65 },
 }
@@ -346,6 +405,7 @@ local function erase(char)
 	local wind = (-root.CFrame.LookVector + root.CFrame.RightVector * 0.35) * 8
 	for _, g in s.groups do
 		local e = g.smoke
+		if s.puffs then s.puffs.Color, s.puffs.Acceleration = ColorSequence.new(Color3.fromRGB(70, 66, 62), ASHES), wind + Vector3.new(0, 2.5, 0) end
 		e.Color = ColorSequence.new(g.tint:Lerp(ASHES, 0.7), BONE)
 		e.Rate, e.Lifetime, e.Speed, e.Drag, e.LightInfluence = 60 + 46 * g.size.X * g.size.Z, NR(0.7, 1.8), NR(0.2, 1.4), 1.2, 1
 		e.Acceleration = wind + Vector3.new(0, 2.5, 0)
@@ -361,7 +421,7 @@ local function erase(char)
 		g.gone = false
 	end
 	for _, h in s.hide do
-		if not h[2] and not h[3] then h[1].LocalTransparencyModifier = 1 end
+		if not h[2] then h[1].LocalTransparencyModifier = 1 end
 	end
 	s.box.Parent = folder
 	Son.Cue("SmokeIn", root, 0.9, 0.72)
@@ -403,10 +463,15 @@ local function crumble(d, dt)
 		if u > 0.35 and not g.gone then
 			g.gone = true
 			hide(s, name, true)
+			if name == "Right Leg" then hide(s, "Belt", true) end
 		end
 	end
-	for _, h in s.hide do
-		if h[3] then h[1].LocalTransparencyModifier = math.clamp((t - 0.3) / 0.75, 0, 1) end
+	if s.cape then -- la cape se défait par le bas pendant que le corps s'effrite par le haut
+		local u = (t - 0.35) / 1.15
+		worn(s, math.clamp(math.floor(u * 6) + 1, 0, 6))
+		s.puffs.Enabled = u > 0 and u < 1
+		table.insert(parts, s.puffs.Parent)
+		table.insert(places, s.cape.CFrame * CFrame.new(0, -0.6, 0.35))
 	end
 	workspace:BulkMoveTo(parts, places, Enum.BulkMoveMode.FireCFrameChanged)
 	return t > 2.1
@@ -488,6 +553,7 @@ RunService:BindToRenderStep("Smoke", Enum.RenderPriority.Last.Value, function(dt
 		if crumble(d, dt) then
 			dying[char] = nil
 			for _, g in d.skin.groups do g.smoke.Enabled, g.grain.Enabled = false, false end
+			if d.skin.puffs then d.skin.puffs.Enabled = false end
 			skins[char] = nil
 			task.delay(2, d.skin.box.Destroy, d.skin.box)
 		end

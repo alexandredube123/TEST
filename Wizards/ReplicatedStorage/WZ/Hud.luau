@@ -9,7 +9,7 @@ local FONT = Font.fromEnum(Enum.Font.SpecialElite)
 local W, SLOT = 420, 72
 local CRIT = Cfg.Later.Critical
 local KNOWN = Barre.ROW
-local second = false -- Ctrl enfoncé : la deuxième rangée de sorts
+local second = false -- la deuxième page de sorts est montrée
 local SLOTS = KNOWN + (if CRIT then 1 else 0) -- les sorts, puis le critique (R)
 local function spellOf(i) return if i > KNOWN then "Critical" else Barre.list[i + (if second then KNOWN else 0)] end
 -- états montrés au-dessus des sorts, seulement pendant qu'ils durent
@@ -66,7 +66,7 @@ function Hud.start(who)
 		local cap = new("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 6 }, name)
 		slots[i] = { set = set, name = name, cap = cap, shade = shade, cool = 0, lit = 0 }
 	end
-	-- Ctrl : l'onglet s'allume quand la deuxième rangée est montrée
+	-- Ctrl : l'onglet s'allume quand la deuxième page est montrée
 	local ctrl = new("TextLabel", { Name = "Ctrl", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(0.5, left - 8, 0, 54), Size = UDim2.fromOffset(46, 20), FontFace = FONT, Text = "Ctrl", TextSize = 14, TextColor3 = Art.INK, ZIndex = 6 }, box)
 	local _, ctrlSkin = Art.skin(ctrl, "tab", 0.36)
 	-- la fumée (E)
@@ -101,7 +101,7 @@ function Hud.start(who)
 		local m = (me.char:GetAttribute("Mana") or 0) / most
 		mana.now += (m - mana.now) * (1 - math.exp(-14 * dt))
 		mana.fill.Size = UDim2.fromScale(mana.now, 1)
-		second = Barre.second() and not Players.LocalPlayer:GetAttribute("Reading") and not me.char:GetAttribute("Broom") -- sur le balai, Ctrl sert à descendre
+		second = Barre.second()
 		ctrlSkin.ImageColor3 = if second then Color3.new(1, 1, 1) else Color3.fromRGB(150, 146, 140)
 		local ease = Players.LocalPlayer:GetAttribute("NoCooldown") == true
 		for i, s in slots do

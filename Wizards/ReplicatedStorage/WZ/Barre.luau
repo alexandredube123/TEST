@@ -1,4 +1,4 @@
--- La barre de sorts : huit places, 1 à 4 sur les touches, 5 à 8 avec Ctrl enfoncé. L'ordre est choisi dans le grimoire et gardé par le serveur.
+-- La barre de sorts : huit places, 1 à 4 sur les touches, 5 à 8 sur la deuxième page (Ctrl). L'ordre est choisi dans le grimoire et gardé par le serveur.
 -- Lu partout ici : attribut Bar du joueur, une liste séparée par des virgules (rien entre deux virgules = place vide).
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -44,10 +44,15 @@ if RunService:IsClient() then
 		Barre.list = l
 		WZ.Bar:FireServer(Barre.write(l))
 	end
-	-- Ctrl (ou LB à la manette) : la deuxième rangée
-	function Barre.second()
-		return not UIS:GetFocusedTextBox() and (UIS:IsKeyDown(Enum.KeyCode.LeftControl) or UIS:IsKeyDown(Enum.KeyCode.RightControl) or UIS:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonL1))
-	end
+	-- Ctrl (ou LB à la manette) : un appui change de page, un autre revient. Sur le balai, Ctrl sert à descendre : la page ne bouge pas
+	local PAGE = { [Enum.KeyCode.LeftControl] = true, [Enum.KeyCode.RightControl] = true, [Enum.KeyCode.ButtonL1] = true }
+	local page = false
+	UIS.InputBegan:Connect(function(input)
+		local char = player.Character
+		if not PAGE[input.KeyCode] or UIS:GetFocusedTextBox() or player:GetAttribute("Reading") or char and char:GetAttribute("Broom") then return end
+		page = not page
+	end)
+	function Barre.second() return page end
 	function Barre.key(i) return if i > Barre.ROW then "Ctrl " .. i - Barre.ROW else tostring(i) end
 end
 return Barre
