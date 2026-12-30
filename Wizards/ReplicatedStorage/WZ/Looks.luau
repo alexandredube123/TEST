@@ -287,6 +287,8 @@ function L.masked(char, on)
 		end
 	end
 end
+-- les masques : le nom choisi et sa pièce dans WZ.Masks (ses couches de fumée portent le même nom)
+L.Masks = { Saint = "Mask", Sorrow = "Mask2" }
 function L.cape(char, kind)
 	local kit = script.Parent.Capes
 	local torso, head, leg = char:FindFirstChild("Torso"), char:FindFirstChild("Head"), char:FindFirstChild("Left Leg")
@@ -297,7 +299,10 @@ function L.cape(char, kind)
 	end
 	char:SetAttribute("Coat", nil)
 	-- le masque d'abord : le tissu le cherche quand la cape arrive
-	local mask = kit.Mask:Clone()
+	local style = L.Masks[char:GetAttribute("Mask") or ""] or L.Masks.Saint
+	local mask = script.Parent.Masks[style]:Clone()
+	mask.Name = "Mask"
+	mask:SetAttribute("Layer", style)
 	mask:SetAttribute("LookPart", true)
 	local at = if up then head else leg
 	local hold = Instance.new("Weld")
@@ -306,7 +311,6 @@ function L.cape(char, kind)
 	hold.Parent = mask
 	mask.Anchored, mask.Parent = false, char
 	for _, src in kit:GetChildren() do
-		if src.Name == "Mask" then continue end
 		local p = src:Clone()
 		p:SetAttribute("LookPart", true)
 		p.CFrame = torso.CFrame * src:GetAttribute("Offset")

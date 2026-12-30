@@ -25,6 +25,7 @@ RPG de sorciers, Angleterre 1981. Personnages R6.
 | StarterPlayer/StarterPlayerScripts/CombatClient | touches et combat côté joueur |
 | StarterPlayer/StarterPlayerScripts/Portes | porte de The Wanders, réverbères la nuit |
 | StarterPlayer/StarterPlayerScripts/CameraMurs | la caméra ne traverse pas les murs du quartier |
+| ServerScriptService/Outils/ConstruireEglise | pose le terrain de l'église (dans le jeu : ServerStorage.EgliseKit) |
 | ServerScriptService/Outils/Construire | refait le quartier dans Studio (dans le jeu : ServerStorage.QuartierKit) |
 | StarterPlayer/StarterPlayerScripts/LookMenu | menu d'apparence (touche M) |
 | ReplicatedStorage/WZ/Folie | santé mentale : couleur de la magie, coins de l'écran |

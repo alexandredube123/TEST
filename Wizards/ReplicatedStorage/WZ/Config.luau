@@ -97,7 +97,7 @@ local C = {
 
 	-- santé mentale, de 100 (magie blanche) à 0 (magie noire). « mad » dans un sort : ce qu'il coûte. bench : rendu par seconde, assis sur un banc
 	Sanity = { max = 100, bench = 5, twitch = 0.25 }, -- twitch : folie (0 à 1) à partir de laquelle la tête a des tics
-	-- le balai (G). call : le temps qu'il arrive ; turn : plus c'est haut, plus il tourne serré
+	-- le balai (B). call : le temps qu'il arrive ; turn : plus c'est haut, plus il tourne serré
 	Broom = { speed = 48, fast = 84, turn = 2.4, call = 0.82, cooldown = 1.2 },
 	Mana = { max = 100, m1 = 5, regen = 14, delay = 0.8, parryGain = 15 },
 

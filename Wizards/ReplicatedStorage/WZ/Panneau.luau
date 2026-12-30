@@ -1,4 +1,4 @@
--- Panneau d'essai (U), seulement pour ceux que le serveur a reconnus : santé mentale, cape, tenue et délais des sorts.
+-- Panneau d'essai (U), seulement pour ceux que le serveur a reconnus : santé mentale, cape, masque, tenue et délais des sorts.
 local UIS = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local WZ = script.Parent
@@ -6,7 +6,7 @@ local Art = require(WZ:WaitForChild("Art"))
 local Remote = WZ:WaitForChild("Admin")
 local player = Players.LocalPlayer
 local FONT = Font.fromEnum(Enum.Font.SpecialElite)
-local W, H = 384, 526
+local W, H = 384, 630
 local Panneau = {}
 
 local function new(class, props, parent)
@@ -87,6 +87,13 @@ local function build(ctx)
 		waits[n] = { b, skin }
 		b.Activated:Connect(function() Remote:FireServer("NoCooldown", n == "Off") end)
 	end
+	text("Mask", 32, 488, 200, 28, 24)
+	local masks = {}
+	for i, n in { "Saint", "Sorrow" } do
+		local b, skin = button(n, 32 + (i - 1) * 163, 528, 156, 46)
+		masks[n] = { b, skin }
+		b.Activated:Connect(function() Remote:FireServer("Mask", n) end)
+	end
 	local set = {}
 	for i, n in { "None", "Open", "Closed" } do
 		local b, skin = button(n, 32 + (i - 1) * 109, 216, 102, 46)
@@ -105,6 +112,11 @@ local function build(ctx)
 			x[1]:SetAttribute("Off", on or nil)
 			x[2](if on then "frame_on" else "frame")
 		end
+		for n, x in masks do
+			local on = n == (player:GetAttribute("Mask") or "Saint")
+			x[1]:SetAttribute("Off", on or nil)
+			x[2](if on then "frame_on" else "frame")
+		end
 		for n, x in suits do
 			local on = n == (player:GetAttribute("Uniform") or "Own")
 			x[1]:SetAttribute("Off", on or nil)
@@ -113,6 +125,7 @@ local function build(ctx)
 	end
 	player:GetAttributeChangedSignal("NoCooldown"):Connect(sync)
 	player:GetAttributeChangedSignal("Uniform"):Connect(sync)
+	player:GetAttributeChangedSignal("Mask"):Connect(sync)
 	player:GetAttributeChangedSignal("Sanity"):Connect(sync)
 	player:GetAttributeChangedSignal("Cape"):Connect(sync)
 	local function fit() scale.Scale = math.clamp(workspace.CurrentCamera.ViewportSize.Y / 1080, 0.6, 1.5) end

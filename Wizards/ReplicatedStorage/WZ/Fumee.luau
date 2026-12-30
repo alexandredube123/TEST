@@ -201,7 +201,7 @@ local function dress(char)
 	end
 	local mask, cape = char:FindFirstChild("Mask"), char:FindFirstChild("Cape")
 	s.hooded = char:GetAttribute("Cape") == "Closed"
-	if mask then group("Mask", "Mask", mask, mask, mask:FindFirstChildOfClass("SurfaceAppearance"), Color3.fromRGB(128, 104, 80)) end
+	if mask then group("Mask", mask:GetAttribute("Layer") or "Mask", mask, mask, mask:FindFirstChildOfClass("SurfaceAppearance"), if mask:GetAttribute("Layer") == "Mask2" then Color3.fromRGB(150, 146, 134) else Color3.fromRGB(128, 104, 80)) end
 	local cloth = cape and cape:FindFirstChildOfClass("SurfaceAppearance")
 	if cloth then
 		s.cape, s.cloth, s.tear = cape, { [0] = cloth }, 0

@@ -787,7 +787,7 @@ local function smoke()
 	leave(s, mine)
 end
 
----------------------------------------------------------------- balai (G) : il l'appelle, saute dessus et s'envole
+---------------------------------------------------------------- balai (B) : il l'appelle, saute dessus et s'envole
 -- W suit la caméra, même vers le haut ; A, D et S aussi ; Espace monte, Ctrl descend, la course accélère. G encore : il descend
 local BROOM = Cfg.Broom
 local function fly()
