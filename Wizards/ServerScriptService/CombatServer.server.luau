@@ -14,7 +14,10 @@ local shots = {}
 local serial = 0
 local push -- un joueur pousse pendant un clash (plus bas)
 local cutClash -- arrête un clash sans gagnant (plus bas)
-local corpses = {} -- [personnage] = sa racine : les morts restés entiers, qu'un Delere peut encore effacer
+local corpses = {} -- [personnage] = sa racine : les morts encore là, que Delere peut effacer et que Secarer peut trancher
+local slay -- laisse un mort par terre (plus bas)
+-- réglage du panneau d'essai : ni délai ni mana pour les sorts
+local function loose(s) return s.player ~= nil and s.player:GetAttribute("NoCooldown") == true end
 
 local function giveWand(char, name)
 	local old = char:FindFirstChild("Wand")
@@ -115,7 +118,13 @@ local function register(char, player, bare) -- bare : un moldu, sans baguette
 		states[char] = nil
 	end
 	char.Destroying:Once(gone)
-	hum.Died:Once(gone)
+	-- toutes les morts passent par ici : le corps reste entier, tombe et reste posé au sol au lieu de se démonter et de passer à travers
+	hum.BreakJointsOnDeath = false
+	hum.Died:Once(function()
+		if states[char] ~= s then return end
+		if not char:GetAttribute("Slain") and root.Parent then slay(s, "Slain", s.from or -root.CFrame.LookVector) end
+		gone()
+	end)
 	return s
 end
 
@@ -222,7 +231,7 @@ sight.FilterType = Enum.RaycastFilterType.Exclude
 local function stepHold(s, now, dt)
 	local h = s.hold
 	local v, m = h.victim, h.m
-	s.mana, s.spent, s.busy = s.mana - m.drain * dt, now, now + 0.1
+	s.mana, s.spent, s.busy = s.mana - (if loose(s) then 0 else m.drain * dt), now, now + 0.1
 	spend(s, m.mad * dt)
 	v.stun, v.daze = now + 0.2, now + 0.4
 	local gap = v.root.Position - s.root.Position
@@ -267,15 +276,16 @@ end
 local PRO = Cfg.Spells.Protego
 local function raise(s, now)
 	if not s.armed or s.hold or s.clash or s.shield or s.char:GetAttribute("Smoke") or s.stun > now or s.daze > now + 0.05 or now < s.busy - 0.08 then return end
-	if now < (s.ready.Protego or 0) - 0.15 or s.mana < PRO.mana then return end
-	s.ready.Protego = now + PRO.cooldown
-	s.mana -= PRO.mana
+	local ease = loose(s)
+	if not ease and (now < (s.ready.Protego or 0) - 0.15 or s.mana < PRO.mana) then return end
+	s.ready.Protego = if ease then nil else now + PRO.cooldown
+	if not ease then s.mana -= PRO.mana end
 	s.pending, s.spent, s.keep, s.shield = nil, now, true, { t = now }
 	s.char:SetAttribute("Shield", true)
 end
 local function stepShield(s, now, dt)
 	local m = PRO.shield
-	s.mana, s.spent, s.busy = math.max(0, s.mana - m.drain * dt), now, now + 0.1
+	s.mana, s.spent, s.busy = math.max(0, s.mana - (if loose(s) then 0 else m.drain * dt)), now, now + 0.1
 	if s.mana <= 0 or now - s.shield.t > m.time or not s.armed or (not s.keep and now - s.shield.t > m.short) then lower(s) end
 end
 -- le sort s'écrase sur le bouclier ; un critique le brise
@@ -294,8 +304,8 @@ local function shielded(s, p) return s.shield ~= nil and p.dir:Dot(s.root.CFrame
 
 local together -- deux sorts lancés en même temps (plus bas)
 
----------------------------------------------------------------- les deux sorts qui tuent
--- kind : « Slain », il tombe mort et reste là ; « Dust », il s'efface en poussière. Le geste et la poussière sont faits chez les joueurs, d'après l'attribut Slain
+---------------------------------------------------------------- les morts
+-- kind : « Slain », il tombe mort et reste là ; « Dust », il s'efface en poussière ; « Cut », il est tranché. La chute, la poussière et les morceaux sont faits chez les joueurs, d'après l'attribut Slain
 local ground = RaycastParams.new()
 ground.FilterType = Enum.RaycastFilterType.Exclude
 local function vanish(char) -- plus rien à voir : la poussière est partie
@@ -305,7 +315,28 @@ local function vanish(char) -- plus rien à voir : la poussière est partie
 		end
 	end)
 end
-local function slay(s, kind, dir)
+local TweenService = game:GetService("TweenService")
+-- un mort ne touche plus rien ; les morceaux d'un corps tranché (faits chez les joueurs) touchent le décor, les vivants et les autres morceaux, jamais les membres d'origine
+local Physics = game:GetService("PhysicsService")
+Physics:RegisterCollisionGroup("Dead")
+Physics:RegisterCollisionGroup("Pieces")
+for _, g in Physics:GetRegisteredCollisionGroups() do
+	if g.name ~= "Pieces" then Physics:CollisionGroupSetCollidable("Dead", g.name, false) end
+end
+Physics:CollisionGroupSetCollidable("Dead", "Pieces", false)
+-- où la lame passe : une hauteur sur l'axe du corps, et sa pente. up nul : un corps déjà par terre, chaque joueur trouve la pente lui-même
+local function cleave(char, root, at, up, dir)
+	if up.Magnitude > 0.1 then
+		local axis = root.CFrame.UpVector
+		local lean = axis:Dot(up)
+		local h = if math.abs(lean) > 0.3 then (at - root.Position):Dot(up) / lean else 0
+		at = root.CFrame * Vector3.new(0, math.clamp(h, -2.75, 1.95), 0)
+	end
+	char:SetAttribute("CutAt", root.CFrame:PointToObjectSpace(at))
+	char:SetAttribute("CutUp", up)
+	char:SetAttribute("CutDir", dir)
+end
+function slay(s, kind, dir, at, up)
 	local char, root = s.char, s.root
 	if s.clash then cutClash(s.clash) end
 	release(s)
@@ -313,22 +344,34 @@ local function slay(s, kind, dir)
 	s.bleed, s.pending = nil, nil
 	for _, a in { "Broom", "Sit", "Smoke", "Lumos", "Bleed" } do char:SetAttribute(a, nil) end
 	s.hum.BreakJointsOnDeath = false
-	char:SetAttribute("Slain", kind)
+	if kind ~= "Cut" then char:SetAttribute("Slain", kind) end
 	-- il fait face au sort, les pieds au sol, et ne bouge plus de là
 	ground.FilterDescendantsInstances = CollectionService:GetTagged("Fighter")
 	local r = workspace:Raycast(root.Position, Vector3.new(0, -60, 0), ground)
-	local at = if r then Vector3.new(root.Position.X, r.Position.Y + 3, root.Position.Z) else root.Position
+	local feet = if r then Vector3.new(root.Position.X, r.Position.Y + 3, root.Position.Z) else root.Position
 	local flat = -dir * Vector3.new(1, 0, 1)
 	root.Anchored = true
-	root.CFrame = if flat.Magnitude > 0.05 then CFrame.lookAlong(at, flat.Unit) else root.CFrame.Rotation + at
-	for _, p in char:GetDescendants() do
-		if p:IsA("BasePart") then p.CanCollide, p.CanQuery, p.CanTouch = false, false, false end
+	if kind == "Cut" then
+		-- tranché : il reste exactement là où il était, même en l'air. Les morceaux tombent tout seuls
+		cleave(char, root, at or root.Position + Vector3.new(0, 0.3, 0), up or Vector3.yAxis, dir)
+	else
+		local face = if flat.Magnitude > 0.05 then CFrame.lookAlong(Vector3.zero, flat.Unit) else root.CFrame.Rotation
+		local drop = root.Position.Y - feet.Y
+		root.CFrame = face + (if drop > 0.6 then root.Position else feet)
+		if drop > 0.6 then -- tué en l'air : il tombe d'abord
+			TweenService:Create(root, TweenInfo.new(math.sqrt(2 * drop / 190), Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = face + feet }):Play()
+		end
 	end
+	for _, p in char:GetDescendants() do
+		if p:IsA("BasePart") then p.CanCollide, p.CanQuery, p.CanTouch, p.CollisionGroup = false, false, false, "Dead" end
+	end
+	if kind == "Cut" then char:SetAttribute("Slain", kind) end -- en dernier : la place de la lame est déjà connue des joueurs
 	s.hum.Health = 0
 	if kind == "Dust" then vanish(char) else corpses[char] = root end
 	char.Destroying:Once(function() corpses[char] = nil end)
 end
 local function hitBody(i, p, s, pos, normal, now)
+	s.from = p.dir -- s'il meurt, il tombe dans ce sens
 	if shielded(s, p) then return absorb(i, p, s, pos, now) end
 	if together(i, p, s, pos, now) then return end
 	if not Cfg.M1[p.idx].heavy and now <= s.parryUntil and p.dir:Dot(s.root.CFrame.LookVector) < -0.2 then
@@ -336,8 +379,8 @@ local function hitBody(i, p, s, pos, normal, now)
 	end
 	local m = Cfg.M1[p.idx]
 	if m.kill then
-		finish(i, p, pos, normal, "Heavy", s.char)
-		return slay(s, m.kill, p.dir)
+		finish(i, p, if m.kill == "Cut" then p.touch or pos else pos, normal, if m.kill == "Cut" then "Cleave" else "Heavy", s.char)
+		return slay(s, m.kill, p.dir, p.touch, p.edge)
 	end
 	local hurt = p.dmg
 	if m.punish and now < s.daze then hurt *= m.punish end -- cible déjà sonnée : le critique fait plus mal
@@ -385,11 +428,12 @@ end
 -- spell : nom d'un sort de Cfg.Spells, ou rien pour un M1
 local function begin(s, now, spell)
 	if not s.armed or s.shield or s.hold or s.clash or s.char:GetAttribute("Smoke") or s.char:GetAttribute("Broom") or s.char:GetAttribute("Sit") or s.stun > now or s.daze > now + 0.05 or now < s.busy - 0.08 then return end
-	local cost = if spell then Cfg.Spells[spell].mana else MANA.m1
+	local ease = loose(s)
+	local cost = if ease then 0 elseif spell then Cfg.Spells[spell].mana else MANA.m1
 	if s.mana < cost then return end
 	if spell then
-		if now < (s.ready[spell] or 0) - 0.15 then return end
-		s.ready[spell] = now + Cfg.Spells[spell].cooldown
+		if not ease and now < (s.ready[spell] or 0) - 0.15 then return end
+		s.ready[spell] = if ease then nil else now + Cfg.Spells[spell].cooldown
 		if Cfg.Spells[spell].mad then spend(s, Cfg.Spells[spell].mad) end -- la magie noire abîme celui qui la lance
 	end
 	local idx = spell or (if now - s.lastAtk > Cfg.ComboReset + 0.15 then 1 else s.combo % 4 + 1)
@@ -542,7 +586,7 @@ end
 -- Lumos : allumer, éteindre
 local function light(s, now)
 	local m = Cfg.Spells.Lumos
-	if not s.armed or s.stun > now or now < (s.ready.Lumos or 0) - 0.1 or s.char:GetAttribute("Smoke") then return end
+	if not s.armed or s.stun > now or not loose(s) and now < (s.ready.Lumos or 0) - 0.1 or s.char:GetAttribute("Smoke") then return end
 	s.ready.Lumos = now + m.cooldown
 	if s.char:GetAttribute("Lumos") then
 		s.char:SetAttribute("Lumos", nil)
@@ -551,7 +595,7 @@ local function light(s, now)
 		s.char:SetAttribute("Lumos", true)
 	end
 end
-Combat.OnServerEvent:Connect(function(player, what, a, b, c)
+Combat.OnServerEvent:Connect(function(player, what, a, b, c, d, e)
 	local s = player.Character and states[player.Character]
 	if not s then return end
 	local now = os.clock()
@@ -580,11 +624,14 @@ Combat.OnServerEvent:Connect(function(player, what, a, b, c)
 		q.n += 1
 		if q.n > #casts then s.pending = nil end
 		fire(s, q.idx, a, b.Unit, player.UserId .. ":" .. c, n)
+		-- il vise un mort : on le note, et le sort s'arrête sur lui
+		local p = shots[#shots]
+		if m.kill and p and p.owner == s and p.pos == a and typeof(d) == "Instance" and corpses[d] and typeof(e) == "Vector3" and (e - corpses[d].Position).Magnitude < 11 and (e - a):Dot(p.dir) > 0 then p.prey, p.goal = d, a + p.dir * (e - a):Dot(p.dir) end
 	elseif what == "Parry" then
 		parry(s, if a == -1 then -1 else 1, now)
 	elseif what == "Smoke" then
 		if a == true then
-			if s.stun > now or now - (s.smokeAt or 0) < Cfg.Parkour.Smoke.cooldown - 0.2 then return end
+			if s.stun > now or not loose(s) and now - (s.smokeAt or 0) < Cfg.Parkour.Smoke.cooldown - 0.2 then return end
 			s.smokeAt, s.pending = now, nil
 			release(s)
 			s.char:SetAttribute("Smoke", true)
@@ -600,7 +647,7 @@ Combat.OnServerEvent:Connect(function(player, what, a, b, c)
 		player:SetAttribute("Cape", cape)
 	elseif what == "Broom" then
 		if a == true then
-			if s.stun > now or s.hold or s.shield or now - (s.broomAt or 0) < Cfg.Broom.cooldown - 0.3 or s.char:GetAttribute("Sit") or s.char:GetAttribute("Smoke") then return end
+			if s.stun > now or s.hold or s.shield or not loose(s) and now - (s.broomAt or 0) < Cfg.Broom.cooldown - 0.3 or s.char:GetAttribute("Sit") or s.char:GetAttribute("Smoke") then return end
 			s.broomAt, s.pending = now, nil
 			s.char:SetAttribute("Broom", true)
 		else
@@ -675,16 +722,33 @@ RunService.PreSimulation:Connect(function(dt)
 			end
 		end
 		if used then continue end
-		-- un mort sur son passage : Delere l'efface aussi
-		if Cfg.M1[p.idx].kill == "Dust" then
+		-- un mort sur son passage : Delere l'efface, Secarer le tranche. Visé, le sort s'arrête exactement où le joueur l'a mis ; sinon il suffit de passer près du corps
+		local kill = Cfg.M1[p.idx].kill
+		if kill == "Dust" or kill == "Cut" then
 			for char, root in corpses do
-				local ab, c = b - a, root.Position - Vector3.new(0, 2.2, 0)
-				local near = a + ab * math.clamp((c - a):Dot(ab) / ab:Dot(ab), 0, 1)
-				if (near - c).Magnitude > 3 then continue end
-				used, corpses[char] = true, nil
-				char:SetAttribute("Slain", "Dust")
-				vanish(char)
-				finish(i, p, near, -p.dir, "Heavy", char)
+				if kill == "Cut" and char:GetAttribute("Slain") == "Cut" then continue end
+				local near
+				if p.prey == char then
+					if (b - p.goal):Dot(p.dir) > -1 then near = p.goal end
+				elseif not p.prey then
+					local ab = b - a
+					for k = 0, 4 do -- couché sur le dos, la tête loin derrière là où il se tenait
+						local c = root.CFrame * Vector3.new(0, -2.5, k * 1.05)
+						local q = a + ab * math.clamp((c - a):Dot(ab) / ab:Dot(ab), 0, 1)
+						if (q - c).Magnitude < 1.9 then near = q break end
+					end
+				end
+				if not near then continue end
+				used = true
+				if kill == "Dust" then
+					corpses[char] = nil
+					char:SetAttribute("Slain", "Dust")
+					vanish(char)
+				else
+					cleave(char, root, near, Vector3.zero, p.dir)
+					char:SetAttribute("Slain", "Cut")
+				end
+				finish(i, p, near, -p.dir, if kill == "Dust" then "Heavy" else "Cleave", char)
 				break
 			end
 			if used then continue end
@@ -699,8 +763,10 @@ RunService.PreSimulation:Connect(function(dt)
 				local to = s.root.Position - a
 				local along = to:Dot(p.dir)
 				if along < -0.5 or along > (b - a).Magnitude + 0.5 then continue end
-				if math.abs(to:Dot(edge.RightVector)) < blade.width / 2 + 0.8 and math.abs(to:Dot(edge.UpVector)) < 2.2 then
+				local lift = to:Dot(edge.UpVector) -- milieu du corps au-dessus (+) ou au-dessous (-) de la lame
+				if math.abs(to:Dot(edge.RightVector)) < blade.width / 2 + 0.8 and lift < (blade.down or 2.2) and lift > -(blade.up or 2.2) then
 					used = true
+					p.touch, p.edge = a + p.dir * along, edge.UpVector
 					hitBody(i, p, s, s.root.Position + Vector3.new(0, 0.4, 0) - p.dir * 0.6, -p.dir, now)
 					break
 				end
@@ -731,7 +797,10 @@ RunService.PreSimulation:Connect(function(dt)
 			if s and now < s.dodgeUntil then
 				p.params:AddToFilter(s.char) -- esquivé : le sort passe à travers
 				p.pos = a
-			elseif s then hitBody(i, p, s, r.Position, r.Normal, now) else finish(i, p, r.Position, r.Normal, "Wall") end
+			elseif s then
+				if blade then p.touch, p.edge = r.Position, (CFrame.lookAlong(Vector3.zero, p.dir) * CFrame.Angles(0, 0, math.rad(blade.tilt[p.n or 1] or 0))).UpVector end
+				hitBody(i, p, s, r.Position, r.Normal, now)
+			else finish(i, p, r.Position, r.Normal, "Wall") end
 		elseif now - p.born > p.life then
 			finish(i, p, b, -p.dir, "Fade")
 		else
@@ -777,7 +846,6 @@ local function dummy(model)
 	local mode = model:GetAttribute("Mode")
 	local s = register(model)
 	if not s then return end
-	s.hum.BreakJointsOnDeath = true
 	local animator = s.hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", s.hum)
 	local tr = {}
 	for k, v in Cfg.Anims do
@@ -808,7 +876,7 @@ local function dummy(model)
 	local alive = true
 	s.hum.Died:Once(function()
 		alive = false
-		task.wait(if model:GetAttribute("Slain") then Cfg.Corpse else 3)
+		task.wait(Cfg.Corpse)
 		model:Destroy()
 		template.Parent = workspace.Dummies
 		dummy(template)

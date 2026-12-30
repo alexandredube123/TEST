@@ -3,13 +3,15 @@ local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local Art = require(script.Parent:WaitForChild("Art"))
 local Cfg = require(script.Parent:WaitForChild("Config"))
+local Barre = require(script.Parent:WaitForChild("Barre"))
 local CREAM = Color3.fromRGB(222, 211, 186)
 local FONT = Font.fromEnum(Enum.Font.SpecialElite)
 local W, SLOT = 420, 72
 local CRIT = Cfg.Later.Critical
-local KNOWN = math.max(#Cfg.Slots, 4)
+local KNOWN = Barre.ROW
+local second = false -- Ctrl enfoncé : la deuxième rangée de sorts
 local SLOTS = KNOWN + (if CRIT then 1 else 0) -- les sorts, puis le critique (R)
-local function spellOf(i) return if i > KNOWN then "Critical" else Cfg.Slots[i] end
+local function spellOf(i) return if i > KNOWN then "Critical" else Barre.list[i + (if second then KNOWN else 0)] end
 -- états montrés au-dessus des sorts, seulement pendant qu'ils durent
 local STATES = {
 	{ icon = "st_bleed", on = function(char) return char:GetAttribute("Bleed") end, color = Color3.fromRGB(206, 92, 84) },
@@ -53,23 +55,20 @@ function Hud.start(who)
 		local k = new("TextLabel", { Name = "Key", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 1, -3), Size = UDim2.fromOffset(34, 17), FontFace = FONT, Text = str, TextSize = 13, TextColor3 = Art.INK, ZIndex = 6 }, s)
 		local _, skin = Art.skin(k, "tab", 0.36)
 		if dim then k.TextTransparency, skin.ImageColor3 = 0.4, Color3.fromRGB(150, 150, 150) end
+		return k, skin
 	end
 	for i = 1, SLOTS do
-		local known = spellOf(i)
 		local s = new("Frame", { Name = "Spell" .. i, Position = UDim2.new(0.5, left + (i - 1) * (SLOT + 6), 0, 18), Size = UDim2.fromOffset(SLOT, SLOT), BackgroundTransparency = 1 }, box)
-		key(s, if i > KNOWN then "R" else tostring(i), not known)
-		if not known then
-			Art.skin(s, "frame_cool", 0.34)
-			Art.piece("x", 46, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ImageTransparency = 0.45 }, s)
-			slots[i] = {}
-			continue
-		end
+		key(s, if i > KNOWN then "R" else tostring(i))
 		local set = Art.skin(s, "frame", 0.34)
 		local shade = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 6, 1, -6), Size = UDim2.new(1, -12, 0, 0), BackgroundColor3 = Color3.fromRGB(72, 114, 125), BackgroundTransparency = 0.7, BorderSizePixel = 0, ZIndex = 2 }, s)
 		local name = new("TextLabel", { Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 1, -18), BackgroundTransparency = 1, FontFace = FONT, Text = "", TextSize = 14, TextScaled = true, TextColor3 = CREAM, ZIndex = 4 }, s)
 		local cap = new("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 6 }, name)
 		slots[i] = { set = set, name = name, cap = cap, shade = shade, cool = 0, lit = 0 }
 	end
+	-- Ctrl : l'onglet s'allume quand la deuxième rangée est montrée
+	local ctrl = new("TextLabel", { Name = "Ctrl", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(0.5, left - 8, 0, 54), Size = UDim2.fromOffset(46, 20), FontFace = FONT, Text = "Ctrl", TextSize = 14, TextColor3 = Art.INK, ZIndex = 6 }, box)
+	local _, ctrlSkin = Art.skin(ctrl, "tab", 0.36)
 	-- la fumée (E)
 	local puff = Art.piece("round", 68, { Name = "Smoke", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, left + SLOTS * (SLOT + 6) + 34, 0, 54) }, box)
 	local ghost = Art.piece("st_smoke", 46, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), ImageColor3 = CREAM, ZIndex = 2 }, puff)
@@ -102,17 +101,28 @@ function Hud.start(who)
 		local m = (me.char:GetAttribute("Mana") or 0) / most
 		mana.now += (m - mana.now) * (1 - math.exp(-14 * dt))
 		mana.fill.Size = UDim2.fromScale(mana.now, 1)
+		second = Barre.second() and not Players.LocalPlayer:GetAttribute("Reading") and not me.char:GetAttribute("Broom") -- sur le balai, Ctrl sert à descendre
+		ctrlSkin.ImageColor3 = if second then Color3.new(1, 1, 1) else Color3.fromRGB(150, 146, 140)
+		local ease = Players.LocalPlayer:GetAttribute("NoCooldown") == true
 		for i, s in slots do
 			local name = spellOf(i)
 			local spell = name and Cfg.Spells[name]
-			if not spell then continue end
+			if not spell then
+				if s.is ~= false then
+					s.is = false
+					s.set("frame_dim")
+					s.shade.Size, s.name.Text = UDim2.new(1, -12, 0, 0), ""
+				end
+				continue
+			end
 			local ready = me.cool[name] or 0
+			if s.is ~= name then s.is, s.cool, s.lit = name, ready, 0 end -- une autre rangée : rien ne clignote
 			if ready ~= s.cool then
 				s.cool = ready
 				s.lit = now + 0.3 -- le cadre clair s'allume quand le sort part
 			end
 			local wait = math.max(0, ready - now)
-			local poor = m * most < spell.mana
+			local poor = not ease and m * most < spell.mana
 			s.set(if now < s.lit then "frame_on" elseif wait > 0.05 then "frame_cool" elseif poor then "frame_dim" else "frame")
 			s.shade.Size = UDim2.new(1, -12, (1 - 12 / SLOT) * wait / spell.cooldown, 0)
 			s.name.Text = if wait > 0.05 then tostring(math.ceil(wait)) elseif spell.name:find(" ") then spell.name:gsub(" ", "\n") elseif #spell.name > 9 then spell.name:sub(1, #spell.name // 2) .. "-\n" .. spell.name:sub(#spell.name // 2 + 1) else spell.name -- un nom long passe sur deux lignes

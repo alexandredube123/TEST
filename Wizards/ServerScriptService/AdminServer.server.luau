@@ -27,6 +27,8 @@ Remote.OnServerEvent:Connect(function(player, what, value)
 	if not allowed[player] then return end
 	if what == "Sanity" and type(value) == "number" and value == value then
 		player:SetAttribute("Sanity", math.clamp(value, 0, 100))
+	elseif what == "NoCooldown" and type(value) == "boolean" then
+		player:SetAttribute("NoCooldown", value or nil)
 	elseif what == "Cape" and (value == nil or value == "Open" or value == "Closed") then
 		player:SetAttribute("Cape", value)
 		local char = player.Character

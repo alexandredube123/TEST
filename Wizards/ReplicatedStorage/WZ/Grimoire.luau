@@ -7,13 +7,14 @@ local Art = require(script.Parent:WaitForChild("Art"))
 local Cfg = require(script.Parent:WaitForChild("Config"))
 local Son = require(script.Parent:WaitForChild("Son"))
 local Families = require(script.Parent:WaitForChild("Families"))
+local Barre = require(script.Parent:WaitForChild("Barre"))
 local player = Players.LocalPlayer
 local PENCIL, FAINT, CREAM = Color3.fromRGB(48, 42, 40), Color3.fromRGB(116, 100, 84), Color3.fromRGB(222, 211, 186)
 local HAND = Font.fromEnum(Enum.Font.IndieFlower)
 HAND.Weight = Enum.FontWeight.Bold
 local SHEET = "rbxassetid://70901476977622" -- les cinq livres ouverts (un par section) et la feuille qui tourne
 local BW, BH, U = 354, 222, 3.6 -- le livre en pixels de dessin, et ce que vaut un pixel dans la mise en page
-local W, H, PAGES = 1274, 799, 7
+local W, H, PAGES = 1274, 799, 8
 local LEFT, RIGHT, TOP, WIDE = 126, 682, 78, 400 -- marges tracées sur les pages
 
 local function new(class, props, parent)
@@ -132,18 +133,20 @@ local function show(i, still)
 	end)
 end
 
+local placeBar -- plus bas
 local function spells()
 	title(page, LEFT, "Spells")
 	for i = 1, PAGES do
 		local name = Cfg.Slots[i]
 		local spell = name and Cfg.Spells[name]
-		local y = TOP + 74 + (i - 1) * 68
-		local b = new("TextButton", { Name = "Row" .. i, Position = UDim2.fromOffset(LEFT, y), Size = UDim2.fromOffset(WIDE, 64), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Selectable = spell ~= nil }, page)
-		write(b, i .. ".", 4, 9, 38, { TextColor3 = if spell then PENCIL else FAINT })
-		local t = write(b, if spell then spell.name else "blank page", 48, 9, 38, { TextColor3 = if spell then PENCIL else FAINT })
-		if i < PAGES then line(b, 0, 63, WIDE, Color3.fromRGB(214, 200, 174)) end
+		local y = TOP + 72 + (i - 1) * 64
+		local b = new("TextButton", { Name = "Row" .. i, Position = UDim2.fromOffset(LEFT, y), Size = UDim2.fromOffset(WIDE, 60), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Selectable = spell ~= nil }, page)
+		local t = write(b, if spell then spell.name else "blank page", 6, 8, 37, { TextColor3 = if spell then PENCIL else FAINT })
+		local place = name and table.find(Barre.list, name)
+		if place then write(b, Barre.key(place), 0, 14, 28, { TextColor3 = FAINT, TextXAlignment = Enum.TextXAlignment.Right }) end -- sa touche
+		if i < PAGES then line(b, 0, 59, WIDE, Color3.fromRGB(214, 200, 174)) end
 		if spell then
-			local mark = line(b, 48, 50, t.TextBounds.X / scale.Scale, PENCIL)
+			local mark = line(b, 6, 48, t.TextBounds.X / scale.Scale, PENCIL)
 			mark.Visible = chosen == i
 			b.MouseEnter:Connect(function() mark.Visible = true end)
 			b.MouseLeave:Connect(function() mark.Visible = chosen == i end)
@@ -157,15 +160,51 @@ local function spells()
 	local spell = Cfg.Spells[Cfg.Slots[chosen] or ""]
 	if not spell then return end
 	title(page, RIGHT, spell.name)
-	write(page, spell.text or "", RIGHT, TOP + 78, 33, { Size = UDim2.fromOffset(WIDE, 160), TextWrapped = true })
-	local rows = { { "Key", tostring(chosen) }, { "Mana", tostring(spell.mana) }, { "Cooldown", spell.cooldown .. " s" }, }
+	write(page, spell.text or "", RIGHT, TOP + 78, 33, { Size = UDim2.fromOffset(WIDE, 170), TextWrapped = true })
+	local rows = { { "Mana", tostring(spell.mana) }, { "Cooldown", spell.cooldown .. " s" }, }
 	if spell.kill then table.insert(rows, { "Damage", "Death" }) end
 	if spell.dmg then table.insert(rows, { "Damage", tostring(spell.dmg) }) end
 	if spell.disarm then table.insert(rows, { "Disarm", spell.disarm .. " s" }) end
 	for i, r in rows do
-		local y = TOP + 262 + (i - 1) * 52
+		local y = TOP + 250 + (i - 1) * 42
 		write(page, r[1], RIGHT, y, 33, { TextColor3 = FAINT })
 		write(page, r[2], RIGHT, y, 33, { TextXAlignment = Enum.TextXAlignment.Right })
+	end
+	placeBar(Cfg.Slots[chosen])
+end
+-- la barre de sorts, en bas de la page de droite : on clique une case pour y mettre le sort choisi. Les deux échangent si elle était prise
+local CELL, GAP, BAR = 78, 7, TOP + 432
+function placeBar(name)
+	line(page, RIGHT, BAR - 12, WIDE)
+	for i = 1, Barre.SIZE do
+		local row, col = (i - 1) // Barre.ROW, (i - 1) % Barre.ROW
+		local x, y = RIGHT + 60 + col * (CELL + GAP), BAR + row * (CELL + GAP)
+		if col == 0 and row == 1 then write(page, "Ctrl", RIGHT, y + 24, 30, { Size = UDim2.fromOffset(56, 34), TextColor3 = FAINT }) end
+		local held = Barre.list[i]
+		local on = held == name
+		local b = new("TextButton", { Name = "Place" .. i, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(CELL, CELL), BackgroundColor3 = PENCIL, BackgroundTransparency = if on then 0.84 else 1, BorderSizePixel = 0, Text = "", AutoButtonColor = false }, page)
+		local sides = {}
+		for k, s in { { 0, 0, CELL, 2 }, { 0, CELL - 2, CELL, 2 }, { 0, 0, 2, CELL }, { CELL - 2, 0, 2, CELL } } do
+			sides[k] = new("Frame", { Position = UDim2.fromOffset(s[1], s[2]), Size = UDim2.fromOffset(s[3], s[4]), BackgroundColor3 = if on then PENCIL else FAINT, BorderSizePixel = 0 }, b)
+		end
+		write(b, tostring(col + 1), 7, 3, 22, { Size = UDim2.fromOffset(20, 24), TextColor3 = FAINT })
+		if held then
+			local word = Cfg.Spells[held].name
+			word = if word:find(" ") then word:gsub(" ", "\n") elseif #word > 9 then word:sub(1, #word // 2) .. "-\n" .. word:sub(#word // 2 + 1) else word
+			write(b, word, 3, 24, 20, { Size = UDim2.fromOffset(CELL - 6, CELL - 28), TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center })
+		end
+		local function hot(h)
+			for _, s in sides do s.BackgroundColor3 = if h or on then PENCIL else FAINT end
+			b.BackgroundTransparency = if on then 0.84 elseif h then 0.93 else 1
+		end
+		b.MouseEnter:Connect(function() hot(true) end)
+		b.MouseLeave:Connect(function() hot(false) end)
+		b.SelectionGained:Connect(function() hot(true) end)
+		b.SelectionLost:Connect(function() hot(false) end)
+		b.Activated:Connect(function()
+			Barre.put(name, i)
+			show(1, true)
+		end)
 	end
 end
 local function codex()

@@ -5,6 +5,7 @@ local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
 local Folie = require(script.Parent:WaitForChild("Folie"))
 local Son = require(script.Parent:WaitForChild("Son"))
+local Coupe = require(script.Parent:WaitForChild("Coupe"))
 local Players = game:GetService("Players")
 
 local SHEET = "rbxassetid://74389794139381" -- planche 4x4 de fumée
@@ -324,6 +325,24 @@ local function erase(char)
 	local s = skins[char] or dress(char)
 	s.busy = true
 	dying[char] = { skin = s, t = 0 }
+	-- déjà coupé en deux : les étages remplacent les couches du membre tranché
+	local body = Coupe.of(char)
+	if body then
+		Coupe.dust(char)
+		for name, S in body.split do
+			local first = {}
+			for _, l in S.layers do
+				local g = s.groups[l.group]
+				if not g then continue end
+				if not first[g] then
+					first[g] = true
+					for _, o in g.layers do o.part:Destroy() end
+					g.layers = {}
+				end
+				table.insert(g.layers, l)
+			end
+		end
+	end
 	local wind = (-root.CFrame.LookVector + root.CFrame.RightVector * 0.35) * 8
 	for _, g in s.groups do
 		local e = g.smoke
@@ -373,7 +392,7 @@ local function crumble(d, dt)
 					end
 				end
 				table.insert(parts, l.part)
-				table.insert(places, cf)
+				table.insert(places, if l.piece then l.piece.part.CFrame * l.piece.rel * l.off else cf)
 			end
 		end
 		local u = (t - w[1]) / w[2]

@@ -7,13 +7,14 @@ local Cfg = require(script.Parent:WaitForChild("Config"))
 local Clips = require(script.Parent:WaitForChild("Clips"))
 local Son = require(script.Parent:WaitForChild("Son"))
 local MapProp = require(script.Parent:WaitForChild("MapProp"))
+local Coupe = require(script.Parent:WaitForChild("Coupe"))
 
 local JOINTS = { "Torso", "Head", "Right Arm", "Left Arm", "Right Leg", "Left Leg", "Katana" } -- Katana : l'objet tenu, ici la baguette
 local PI = math.pi
 
 -- geste : durée du passage vers lui (secondes). Tout le reste (repos, marche...) est de la locomotion
 local FADE = {
-	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Critical = 0.1, Clash = 0.1, Clash2 = 0.1, Clash3 = 0.1, ClashFling = 0.05, SitA = 0.34, SitB = 0.34, SitC = 0.34, HoodDown = 0.14, HoodUp = 0.14, CastAvada = 0.1, CastDelere = 0.1, Slain = 0.07, BroomCall = 0.12, BroomRide = 0.16, CastCrucio = 0.08, CrucioHold = 0.12, CastSectum = 0.08, CastProtego = 0.05, ProtegoHold = 0.08, CastLumos = 0.1, Agony = 0.09, Door = 0.1, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, BookOpen = 0.12, BookRead = 0.12, BookClose = 0.1, MapOpen = 0.12, MapRead = 0.12, MapClose = 0.1, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
+	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Critical = 0.1, Clash = 0.1, Clash2 = 0.1, Clash3 = 0.1, ClashFling = 0.05, SitA = 0.34, SitB = 0.34, SitC = 0.34, HoodDown = 0.14, HoodUp = 0.14, CastAvada = 0.1, CastDelere = 0.1, CastSecarer = 0.08, Slain = 0.07, BroomCall = 0.12, BroomRide = 0.16, CastCrucio = 0.08, CrucioHold = 0.12, CastSectum = 0.08, CastProtego = 0.05, ProtegoHold = 0.08, CastLumos = 0.1, Agony = 0.09, Door = 0.1, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, BookOpen = 0.12, BookRead = 0.12, BookClose = 0.1, MapOpen = 0.12, MapRead = 0.12, MapClose = 0.1, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
 	Slide = 0.13, SlideJump = 0.11, Vault = 0.13, Mantle = 0.12, WallUp = 0.07, Climb = 0.15, WallRunLeft = 0.16, WallRunRight = 0.16,
 	SmokeIn = 0.08, SmokeOut = 0.05, DodgeL = 0.08, DodgeR = 0.08, DodgeB = 0.08, DodgeF = 0.08, Roll = 0.12, RollB = 0.12, RollL = 0.12, RollR = 0.12,
 }
@@ -32,7 +33,7 @@ local NOISE = {
 	M1_1 = { { 0.03, "Swing" } }, M1_2 = { { 0.03, "Swing" } }, M1_3 = { { 0.03, "Swing" } }, M1_4 = { { 0.05, "Swing" } },
 	CastDisarm = { { 0.08, "Swing" } }, CastCrucio = { { 0.1, "Swing" } }, CastAvada = { { 0.12, "Swing" }, { 0.64, "Swing" } }, CastDelere = { { 0.1, "Swing" }, { 0.52, "Swing" } },
 	HoodDown = { { 0.26, "Sheathe", true }, { 1.36, "BookTake", true } }, HoodUp = { { 0.24, "BookTake", true }, { 0.98, "Sheathe", true } },
-	CastSectum = { { 0.1, "Swing" }, { 0.32, "Swing" } },
+	CastSectum = { { 0.1, "Swing" }, { 0.32, "Swing" } }, CastSecarer = { { 0.08, "Swing" }, { 0.4, "Swing" } },
 	CastProtego = { { 0.05, "Swing" } }, CastLumos = { { 0.1, "Swing" } },
 	Parry = { { 0, "Swing" } }, Parry2 = { { 0, "Swing" } },
 	Draw = { { 0.02, "Draw", true } }, Sheathe = { { 0.18, "Sheathe", true } },
@@ -261,10 +262,10 @@ local function twitch(rig, dt)
 		local k = (mad - from) / (1 - from)
 		if w.at == 0 then w.at = rig.clock + rng:NextNumber(0.5, 4) end
 		if rig.clock > w.at then
-			local hard = (0.55 + 0.75 * k) * rng:NextNumber(0.7, 1.2)
+			local hard = (0.17 + 0.23 * k) * rng:NextNumber(0.6, 1.2) -- un petit tressaillement, pas une secousse
 			local way = if rng:NextNumber() < 0.5 then -1 else 1
 			w.v += Vector3.new(rng:NextNumber(-4, 5), way * rng:NextNumber(5, 13), way * rng:NextNumber(4, 13)) * hard
-			w.at = rig.clock + (if rng:NextNumber() < 0.2 + 0.3 * k then rng:NextNumber(0.09, 0.2) else (9 - 7.6 * k) * rng:NextNumber(0.5, 1.4)) -- parfois deux ou trois de suite
+			w.at = rig.clock + (if rng:NextNumber() < 0.12 + 0.16 * k then rng:NextNumber(0.12, 0.26) else (18 - 11 * k) * rng:NextNumber(0.5, 1.5)) -- parfois deux ou trois de suite
 		end
 	else
 		w.at = 0
@@ -290,6 +291,24 @@ local function step(rig, dt)
 		elseif FADE[name] and Clips.Has(name) then
 			if t.serial > best then action, best = { name = name, time = t.track.TimePosition, serial = t.serial }, t.serial end
 		end
+	end
+	-- coupé en deux : chaque membre va là où la physique a mis son morceau
+	if Coupe.of(rig.char) then
+		local at, base = Coupe.step(rig.char, dt), root.CFrame
+		local torso = at.Torso
+		for joint, cf in at do
+			local m = motors[joint]
+			if m then m.Transform = m.C0:Inverse() * (if joint == "Torso" then base else torso):Inverse() * cf * m.C1 end
+		end
+		-- le grimoire reste sur le morceau où est la ceinture
+		local cut, book = Coupe.of(rig.char).split.Torso, rig.char:FindFirstChild("BookBack")
+		local tie = book and book:FindFirstChildOfClass("Weld")
+		if tie then
+			local hip = Cfg.Book.Hip
+			local x = cut and (if hip.Y < cut.y then cut.low else cut.high)
+			tie.C0 = if x then torso:Inverse() * x.part.CFrame * x.rel * hip else hip
+		end
+		return
 	end
 	-- mort debout ou par terre : aucune piste Roblox ne joue plus, la chute est faite ici. Effacé par Delere, il reste figé là où il en était
 	local slain = rig.char:GetAttribute("Slain")

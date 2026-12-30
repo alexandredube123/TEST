@@ -14,6 +14,8 @@ local NECK, PIVOT = CFrame.new(0, 1.5, 0), Vector3.new(0, 1.2, 0.12)
 -- ce que font les mains, en secondes depuis le début du geste (les mêmes temps que HoodDown et HoodUp)
 local DOWN = { hood = { 0.28, 0.68 }, take = 0.97, put = 1.40 }
 local UP = { take = 0.30, put = 0.70, hood = { 0.98, 1.44 }, hair = 1.42 }
+-- la pointe : un seul os, au bout de la capuche. Baissée, elle bascule en arrière et pend sous la nuque
+local TIP = CFrame.new(0, 0.8, 0.7) * CFrame.Angles(math.rad(80), 0, 0)
 local GAP = { 0.1, 0.44 } -- capuche baissée, la cape s'ouvre devant : en haut, puis à l'ourlet
 local Looks = require(script.Parent:WaitForChild("Looks"))
 local HIP = Looks.MaskHip -- le masque accroché à la cuisse gauche
@@ -102,6 +104,11 @@ local function build(char, part)
 	end
 	c.hood = { up = up, turn = turn, bones = bones, polar = polar, at = table.clone(up) }
 	c.off = off
+	local tip = part:FindFirstChild("Pointe")
+	if tip then
+		local rest = off * tip.CFrame
+		c.tip = { bone = tip, rest = rest, low = TIP * rest.Rotation, back = tip.CFrame:Inverse(), a = 0, v = 0 }
+	end
 	c.on = char:GetAttribute("Cape") == "Closed"
 	c.k = if c.on then 1 else 0 -- 1 : relevée
 	c.t = 99
@@ -163,7 +170,7 @@ local function hood(c, dt)
 		end
 	end
 end
-local function drawHood(c)
+local function drawHood(c, dt)
 	local h, head = c.hood, c.char:FindFirstChild("Head")
 	if not head then return end
 	local torso = c.torso.CFrame
@@ -184,6 +191,17 @@ local function drawHood(c)
 			p = Vector3.new(x, PIVOT.Y + math.sin(a) * d, PIVOT.Z + math.cos(a) * d) + moved * (1 - k)
 		end
 		h.at[i] = p
+	end
+	local tip = c.tip
+	if tip then
+		local k = smooth(0.05, 1, 1 - c.k)
+		-- elle a un peu de poids : elle traîne quand il part, quand il saute et quand il s'arrête
+		local want = math.clamp(c.torso.CFrame:VectorToObjectSpace(c.speed):Dot(Vector3.new(0, 0.35, 1)) * 0.012, -0.22, 0.3)
+		tip.v += ((want - tip.a) * 130 - tip.v * 9) * dt
+		tip.a += tip.v * dt
+		local up = tilt * tip.rest * CFrame.Angles(tip.a * (1 - k), 0, 0)
+		local at = up:Lerp(tip.low, k) + Vector3.new(0, 0.22, 0.2) * math.sin(math.pi * k)
+		tip.bone.Transform = tip.back * inv * at
 	end
 	for i, bone in h.bones do
 		local x, y, z = frame(h.at, (i - 1) // HR, (i - 1) % HR, HC, HR)
@@ -368,7 +386,7 @@ function Cape.step(dt)
 			end
 		end
 		draw(c)
-		drawHood(c)
+		drawHood(c, math.min(dt, 1 / 30))
 	end
 end
 return Cape

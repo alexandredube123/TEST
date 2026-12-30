@@ -5,6 +5,7 @@ local DataStoreService = game:GetService("DataStoreService")
 local WZ = game:GetService("ReplicatedStorage"):WaitForChild("WZ")
 local Looks = require(WZ:WaitForChild("Looks"))
 local Families = require(WZ:WaitForChild("Families"))
+local Barre = require(WZ:WaitForChild("Barre"))
 local Remote, Slots = WZ:WaitForChild("Look"), WZ:WaitForChild("Slots")
 local rng = Random.new()
 
@@ -69,7 +70,7 @@ local function onPlayer(player)
 		d.rolls = math.clamp(tonumber(pack.rolls) or 0, 0, 1000)
 		for i = 1, Families.Slots do
 			local s, p = pack.slots and pack.slots[tostring(i)], pack.pending and pack.pending[tostring(i)]
-			if type(s) == "table" and Families.Families[s.family] then d.slots[i] = { first = tostring(s.first), family = s.family, look = Looks.clean(s.look), made = s.made, wand = if type(s.wand) == "string" and WZ.Wands:FindFirstChild(s.wand) then s.wand else nil } end
+			if type(s) == "table" and Families.Families[s.family] then d.slots[i] = { first = tostring(s.first), family = s.family, look = Looks.clean(s.look), made = s.made, wand = if type(s.wand) == "string" and WZ.Wands:FindFirstChild(s.wand) then s.wand else nil, bar = if type(s.bar) == "string" then Barre.write(Barre.read(s.bar)) else nil } end
 			if Families.Families[p] then d.pending[i] = p end
 		end
 	elseif ok and okOld then -- premier passage : on repart de l'apparence déjà choisie avant les emplacements
@@ -94,6 +95,7 @@ local function enter(player, d, i, fresh)
 	player:SetAttribute("FirstName", s.first)
 	player:SetAttribute("Family", s.family)
 	player:SetAttribute("Wand", s.wand)
+	player:SetAttribute("Bar", s.bar or Barre.write(Barre.read()))
 	dress(player)
 	player:SetAttribute("LookNew", fresh) -- le menu d'apparence s'ouvre pour un nouveau personnage
 end
@@ -159,6 +161,16 @@ Remote.OnServerEvent:Connect(function(player, look)
 	player:SetAttribute("Look", HttpService:JSONEncode(look))
 	player:SetAttribute("LookNew", false)
 	dress(player)
+	touch(player)
+end)
+
+-- ordre des sorts, choisi dans le grimoire. Une place invalide ou en double devient vide
+WZ:WaitForChild("Bar").OnServerEvent:Connect(function(player, text)
+	local d = data[player]
+	if type(text) ~= "string" or #text > 200 or not d or not d.current then return end
+	local bar = Barre.write(Barre.read(text))
+	d.slots[d.current].bar = bar
+	player:SetAttribute("Bar", bar)
 	touch(player)
 end)
 

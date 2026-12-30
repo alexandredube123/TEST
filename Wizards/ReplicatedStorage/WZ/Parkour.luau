@@ -711,7 +711,7 @@ local function smoke()
 		s.smokeStop = true
 		return
 	end
-	if not s or not free(s) or s.hum.Sit or now < (s.smokeReady or 0) then return end
+	if not s or not free(s) or s.hum.Sit or not game.Players.LocalPlayer:GetAttribute("NoCooldown") and now < (s.smokeReady or 0) then return end
 	local F, root, hum = P.Smoke, s.root, s.hum
 	local mine = enter(s, "Smoke")
 	s.smokeStop = false
@@ -797,7 +797,7 @@ local function fly()
 		s.broomStop = true
 		return
 	end
-	if not s or not free(s) or s.clash or s.hum.Sit or now < (s.broomReady or 0) then return end
+	if not s or not free(s) or s.clash or s.hum.Sit or not game.Players.LocalPlayer:GetAttribute("NoCooldown") and now < (s.broomReady or 0) then return end
 	local root, hum, char = s.root, s.hum, s.char
 	local mine = enter(s, "Broom")
 	s.broomStop = false

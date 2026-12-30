@@ -47,7 +47,7 @@ local C = {
 		Clash3 = id(125747168743105),
 		ClashFling = id(120393952726118), -- arracher les deux sorts sur le côté
 		SitA = id(84171268234701), SitB = id(140070371736097), SitC = id(92846892601453), -- assis sur un banc
-		HoodDown = id(135243451212342), HoodUp = id(110362792527168), CastAvada = id(75781444890106), CastDelere = id(94128266145864), -- capuche et masque (T) ; les deux sorts qui tuent
+		HoodDown = id(135243451212342), HoodUp = id(110362792527168), CastAvada = id(75781444890106), CastDelere = id(94128266145864), CastSecarer = id(100754615041841), -- capuche et masque (T) ; les sorts qui tuent
 		BroomCall = id(135609158552344), BroomRide = id(93137014829313),
 		CrucioHold = id(97262115948758), -- tenir le sort
 		CastSectum = id(121334832900295),
@@ -138,12 +138,15 @@ local C = {
 		-- garder la touche : un bouclier devant soi arrête tous les sorts. drain : mana par seconde ; tax : mana perdue par point de dégâts arrêté ; radius : taille ; time : durée maximum ; short : durée si la touche est déjà relâchée ; broken : délai quand il se brise
 		Protego = { name = "Protego", text = "Hold the key: a shield stops every spell that comes from the front. A critical shatters it.", anim = "CastProtego", cast = 0.1, len = 0.4, mana = 12, cooldown = 5, color = Color3.fromRGB(150, 196, 255),
 			shield = { drain = 14, tax = 1.1, radius = 4.3, time = 4, short = 0.4, broken = 11 } },
-		-- les deux sorts qui tuent d'un coup. kill : ce que devient la victime (« Slain » : elle tombe morte ; « Dust » : elle s'efface en poussière).
+		-- les sorts qui tuent d'un coup. kill : ce que devient la victime (« Slain » : elle tombe morte ; « Dust » : elle s'efface en poussière ; « Cut » : elle est tranchée là où la lame passe).
 		-- lents et chers : on les esquive, ou Protego les arrête et se brise. Impossible à parer. heavy : distance à laquelle ils touchent un corps
 		Avada = { name = "Avada Kedavra", text = "One green flash, and it is over. It cannot be parried. Dodge it, or lose your shield to it.", anim = "CastAvada", cast = 0.75, len = 1.4, speed = 118, radius = 0.6, size = 1.7, mana = 70, cooldown = 45, heavy = 1.7, mad = 5, kill = "Slain", color = Color3.fromRGB(58, 255, 92) },
 		Delere = { name = "Delere", text = "Wipes a body out of the world: flesh, clothes, bones. What is left blows away. It works on the dead too.", anim = "CastDelere", cast = 0.6, len = 1.3, speed = 96, radius = 0.6, size = 1.5, mana = 80, cooldown = 60, heavy = 1.7, mad = 5, kill = "Dust", color = Color3.fromRGB(214, 202, 176) },
+		-- une seule lame, large et à plat. On saute par-dessus, on l'esquive, ou Protego l'arrête et se brise. blade.up / blade.down : jusqu'où un corps compte au-dessus et au-dessous de son milieu
+		Secarer = { name = "Secarer", text = "One flat blade. It cuts a body in two exactly where it lands, living or dead. Jump over it, or pray your shield holds.", anim = "CastSecarer", cast = 0.5, len = 1.25, speed = 112, radius = 0.45, size = 1, mana = 75, cooldown = 50, life = 0.62, heavy = 0, mad = 5, kill = "Cut", color = Color3.fromRGB(196, 26, 34),
+			blade = { width = 7, tilt = { 0 }, up = 2.1, down = 2.9 } },
 	},
-	Corpse = 12, -- secondes avant qu'un mannequin ou un passant tué par un de ces sorts revienne
+	Corpse = 25, -- secondes avant qu'un mannequin ou un passant mort revienne
 	-- critique (touche R) : un gros sort lent à partir, impossible à parer. On l'esquive, ou Protego l'arrête et se brise. punish : dégâts multipliés si la cible est déjà sonnée. quick : vitesse du geste juste après une parade réussie
 	-- (il est ajouté aux sorts plus bas, sans prendre de case)
 	Riposte = 1.2, -- secondes après une parade réussie pendant lesquelles R part presque tout de suite
@@ -163,7 +166,7 @@ local C = {
 		{ id = "IronboundDuelist", name = "Ironbound Duelist", text = "Dark oak held by iron rings. Heavy for a wand, and proud of it." },
 		{ id = "CrookedThorn", name = "Crooked Thorn", text = "Blackthorn, cut in winter. Nobody straightened it. Nobody could." },
 	},
-	Slots = { "Disarm", "Crucio", "Sectum", "Lumos", "Protego", "Avada", "Delere" }, -- touche 1, 2, 3... (viendra du grimoire)
+	Slots = { "Disarm", "Crucio", "Sectum", "Protego", "Lumos", "Avada", "Delere", "Secarer" }, -- les sorts connus, et l'ordre de départ : touches 1 à 4, puis Ctrl + 1 à 4. Le joueur choisit le sien dans le grimoire (module Barre)
 	Parkour = {
 		Accel = { up = 26, down = 34, ground = 20, air = 5, max = 38 }, -- prise de vitesse, ralentissement, puis perte d'élan au sol et en l'air
 		DoubleTap = 0.3, -- temps maximum entre les deux W pour sprinter

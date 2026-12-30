@@ -18,6 +18,8 @@ local Cape = require(WZ:WaitForChild("Cape"))
 require(WZ:WaitForChild("Balai"))
 local Banc = require(WZ:WaitForChild("Banc"))
 local Panneau = require(WZ:WaitForChild("Panneau"))
+local Barre = require(WZ:WaitForChild("Barre"))
+local Coupe = require(WZ:WaitForChild("Coupe"))
 require(WZ:WaitForChild("Fumee")) -- nuages de fumée de tous les personnages
 local ctx = RS:WaitForChild("Inputs"):WaitForChild("CombatContext")
 local player = Players.LocalPlayer
@@ -40,6 +42,8 @@ local shake = 0
 local aimParams = RaycastParams.new()
 aimParams.FilterType = Enum.RaycastFilterType.Exclude
 
+local function loose() return player:GetAttribute("NoCooldown") == true end -- panneau d'essai : ni délai ni mana
+-- rend le point visé, et le mort visé s'il y en a un
 local function aimPoint()
 	local cam = workspace.CurrentCamera
 	local p = UIS:GetMouseLocation()
@@ -49,6 +53,8 @@ local function aimPoint()
 	local skip = math.max(0, (me.root.Position - ray.Origin):Dot(ray.Direction))
 	local o = ray.Origin + ray.Direction * skip
 	local r = workspace:Raycast(o, ray.Direction * 400, aimParams)
+	local spot, prey = Coupe.aim(o, ray.Direction, if r then r.Distance else 200)
+	if prey then return spot, prey end
 	return r and r.Position or o + ray.Direction * 400
 end
 
@@ -68,15 +74,17 @@ local function fireShot(idx, n)
 	local wand = me.char:FindFirstChild("Wand")
 	local tip = wand and wand:FindFirstChild("Tip")
 	local origin = tip and tip.WorldPosition or me.root.CFrame * Vector3.new(0.8, 0.7, -4)
-	local d = aimPoint() - origin
+	local goal, prey = aimPoint()
+	local d = goal - origin
 	local look = me.root.CFrame.LookVector
-	if d.Magnitude < 1 or d.Unit:Dot(look) < 0.15 then d = look end
+	if d.Magnitude < 1 or d.Unit:Dot(look) < 0.15 then d, prey = look, nil end
 	d = d.Unit
 	shotN += 1
 	local tone, dark = Folie.shade(me.char, Cfg.M1[idx].color)
 	Spell.impact(origin, d, "Muzzle", tone, dark)
 	Spell.shot(player.UserId .. ":" .. shotN, idx, origin, d, nil, me.char, true, false, n)
-	Combat:FireServer("Fire", origin, d, shotN)
+	if not Cfg.M1[idx].kill then prey = nil end
+	Combat:FireServer("Fire", origin, d, shotN, prey, prey and goal)
 end
 
 -- pendant un clash, le clic pousse au lieu d'attaquer
@@ -99,7 +107,7 @@ function attack()
 		me.queued = me.busy - now < 0.3 -- un clic un peu en avance enchaîne quand même
 		return
 	end
-	if (me.char:GetAttribute("Mana") or 0) < Cfg.Mana.m1 then return end
+	if not loose() and (me.char:GetAttribute("Mana") or 0) < Cfg.Mana.m1 then return end
 	me.combo = if now - me.last > Cfg.ComboReset then 1 else me.combo % 4 + 1
 	Combat:FireServer("Attack")
 	launch(me.combo, "M1_" .. me.combo, now)
@@ -134,11 +142,11 @@ local function shield(slot, now)
 		if me == s and s.shield == mark and not s.char:GetAttribute("Shield") then unshield() end
 	end)
 end
--- sort du grimoire : comme une attaque, avec son coût et son délai
+-- sort du grimoire : comme une attaque, avec son coût et son délai. slot : la touche, 1 à 4 ; avec Ctrl, c'est la deuxième rangée de la barre
 local function cast(slot, name)
 	local now = os.clock()
-	name = name or Cfg.Slots[slot]
-	local m = Cfg.Spells[name]
+	name = name or Barre.list[slot + (if Barre.second() then Barre.ROW else 0)]
+	local m = name and Cfg.Spells[name]
 	-- riposte : juste après une parade réussie, R coupe la fin du geste et part vite
 	local quick = m and m.quick and me and now < (me.riposte or 0) and not me.clash
 	if quick and now < me.parrying then
@@ -146,8 +154,12 @@ local function cast(slot, name)
 		if me.parry then me.parry:Stop(0.05) end
 	end
 	if not m or not me or not me.armed or me.book or me.move or now < me.ready or now < me.stun or now < me.daze or now < me.parrying or now < me.busy or me.hum.Health <= 0 then return end
-	if now < (me.cool[name] or 0) or (me.char:GetAttribute("Mana") or 0) < m.mana then return end
-	me.cool[name] = now + m.cooldown
+	if not loose() then
+		if now < (me.cool[name] or 0) or (me.char:GetAttribute("Mana") or 0) < m.mana then return end
+		me.cool[name] = now + m.cooldown
+	else
+		me.cool[name] = nil
+	end
 	if m.shield then return shield(slot, now) end
 	if m.light then
 		Combat:FireServer("Cast", name)
@@ -251,7 +263,7 @@ end
 
 ctx:WaitForChild("Attack").Pressed:Connect(function() attack() end)
 ctx:WaitForChild("Block").Pressed:Connect(function() parry() end)
-for i = 1, #Cfg.Slots do
+for i = 1, Barre.ROW do
 	local key = ctx:WaitForChild("Spell" .. i)
 	key.Pressed:Connect(function() cast(i) end)
 	key.Released:Connect(function() letGo(i) end)
@@ -521,7 +533,7 @@ FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f, g, h)
 		end
 	elseif what == "End" then
 		Spell.stop(a, b, c, d, e, f, g)
-		if d == "Heavy" and me then shake = math.max(shake, 1.6 * math.clamp(1 - (b - me.root.Position).Magnitude / 60, 0, 1)) end
+		if (d == "Heavy" or d == "Cleave") and me then shake = math.max(shake, 1.6 * math.clamp(1 - (b - me.root.Position).Magnitude / 60, 0, 1)) end
 	elseif what == "ShieldHit" then
 		Spell.shieldHit(a, b, c)
 		if me and a == me.char then shake = math.max(shake, if c then 1.3 else 0.5) end

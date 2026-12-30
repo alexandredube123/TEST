@@ -3,6 +3,7 @@
 local Cfg = require(script.Parent.Config)
 local Son = require(script.Parent:WaitForChild("Son"))
 local Folie = require(script.Parent:WaitForChild("Folie"))
+local Sang = require(script.Parent:WaitForChild("Sang"))
 local TweenService = game:GetService("TweenService")
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
@@ -119,10 +120,11 @@ local function shape(v, w, k, thick)
 		r.beam.Width0, r.beam.Width1 = r.width * thick, 0
 	end
 end
-local function bladeTone(v, dark) -- la folie du lanceur noircit les lames
+local function bladeTone(v, dark, tint) -- la folie du lanceur noircit les lames ; tint : la couleur du sort (Secarer)
 	for _, r in v.beams do
-		r.beam.Color, r.beam.LightEmission = CS(r.color:Lerp(Folie.BLACK, dark * 0.95)), r.light * (1 - dark)
+		r.beam.Color, r.beam.LightEmission = CS((if tint then r.color:Lerp(tint, if r.light >= 1 then 0.35 else 0.9) else r.color):Lerp(Folie.BLACK, dark * 0.95)), r.light * (1 - dark)
 	end
+	v.light.Color = tint or Color3.fromRGB(200, 216, 228)
 	v.light.Brightness = 0.7 * (1 - dark)
 end
 local function bladeOn(v, on)
@@ -185,12 +187,12 @@ function M.shot(key, idx, pos, dir, speed, char, mine, parried, n)
 	if parried then tone, dark = COLOR.parry, 0 end
 	if m.blade then
 		local v = table.remove(blades) or newBlade()
-		bladeTone(v, dark)
+		bladeTone(v, dark, if m.kill then m.color else nil)
 		local tilt = math.rad(m.blade.tilt[n or 1] or 0)
 		shape(v, 1.4, 1, 1)
 		v.core.CFrame = CFrame.lookAlong(pos, dir) * CFrame.Angles(0, 0, tilt)
 		bladeOn(v, true)
-		live[key] = { v = v, pos = pos, dir = dir, speed = speed or m.speed, char = char, t = os.clock(), blade = m.blade, tilt = tilt, life = m.life }
+		live[key] = { v = v, pos = pos, dir = dir, speed = speed or m.speed, char = char, t = os.clock(), blade = m.blade, kill = m.kill, tilt = tilt, life = m.life }
 		return
 	end
 	local v = table.remove(free) or newShot()
@@ -429,7 +431,7 @@ local function watch(char)
 		if level and torso and not wounds[char] then
 			local at = new("Attachment", torso, { Position = Vector3.new(0, 0.2, -0.4) })
 			wounds[char] = { at = at, drops = new("ParticleEmitter", at, {
-				Texture = TEX.spark, Color = CS(Color3.fromRGB(96, 6, 12)), LightEmission = 0, LightInfluence = 0.6, Lifetime = NR(0.35, 0.7), Speed = NR(1, 4),
+				Texture = TEX.spark, Color = CS(Sang.INK), LightEmission = 0, LightInfluence = 0.6, Lifetime = NR(0.35, 0.7), Speed = NR(1, 4),
 				SpreadAngle = Vector2.new(70, 70), Acceleration = Vector3.new(0, -38, 0), Size = NS({ K(0, 0.34), K(1, 0.12) }), Squash = NS(0.5),
 				Orientation = Enum.ParticleOrientation.VelocityParallel, Transparency = NS(0.05), Rate = 4,
 			}) }
@@ -624,6 +626,7 @@ function M.step(dt)
 	stepDuels(now, dt)
 	stepCharges(now)
 	stepWounds()
+	Sang.step(dt)
 	stepMood(dt, now)
 	stepShields(dt, now)
 	stepLamps(now)
@@ -655,6 +658,10 @@ function M.step(dt)
 				release(key)
 				continue
 			end
+			if p.blade and p.kill then
+				release(key) -- le serveur dit où le corps est tranché
+				continue
+			end
 			if p.blade then
 				M.cut(r.Instance:FindFirstAncestorWhichIsA("Model"), p.dir, p.tilt)
 				release(key)
@@ -669,7 +676,7 @@ function M.step(dt)
 			local age = now - p.t
 			local u = math.min(age / 0.13, 1)
 			local left = math.clamp((p.life - age) / 0.16, 0, 1)
-			shape(p.v, 1.4 + (p.blade.width - 1.4) * (1 - (1 - u) ^ 2), 1, 0.35 + 0.65 * left)
+			shape(p.v, 1.4 + (p.blade.width - 1.4) * (1 - (1 - u) ^ 2), 1, (0.35 + 0.65 * left) * (if p.kill then 1.7 else 1))
 			p.v.core.CFrame = CFrame.lookAlong(p.pos, p.dir) * CFrame.Angles(0, 0, p.tilt)
 			if age > p.life + 0.1 then release(key) end
 			continue
@@ -698,7 +705,8 @@ function M.cut(char, dir, tilt)
 		Son.Cue(LANDED.Sectum, torso)
 	end
 	table.insert(cuts, { v = v, torso = torso, off = off, dir = dir, tilt = tilt, t = os.clock() })
-	M.impact(torso.Position + off, -dir, "Cut", Color3.fromRGB(110, 8, 14))
+	Sang.slash(char, dir, tilt)
+	M.impact(torso.Position + off, -dir, "Cut", Sang.INK)
 end
 
 function M.stop(key, pos, normal, kind, idx, n, char)
@@ -733,6 +741,7 @@ local KIND = {
 	Clash = { burst = 2.2, arcs = 3.6, spark = 9, smoke = 1, light = 3.2 },
 	Curse = { arcs = 3.4, spark = 5, smoke = 1, light = 2.2, burst = 0.9 },
 	Cut = { spark = 16, smoke = 1, light = 0, dull = true },
+	Cleave = { ring = 7, spark = 30, smoke = 2, light = 1.5 },
 	Gash = { burst = 1.2, spark = 10, smoke = 4, light = 0.5 },
 	Parry = { burst = 4.2, arcs = 5, ring = 6, spark = 30, smoke = 3, light = 4.5, c = COLOR.parry },
 }

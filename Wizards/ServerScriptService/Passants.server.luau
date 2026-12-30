@@ -134,7 +134,7 @@ local function live(slot)
 		end
 		if not flee and rng:NextNumber() < 0.05 then task.wait(rng:NextNumber(2, 6)) end -- il s'arrête un moment
 	end
-	task.wait(if rig:GetAttribute("Slain") then Cfg.Corpse else 3)
+	task.wait(Cfg.Corpse)
 	rig:Destroy()
 	task.wait(4)
 end
