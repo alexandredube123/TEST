@@ -298,7 +298,7 @@ end
 local duels = {}
 function M.clash(key, a, b, idxA, idxB)
 	local d = { a = a, b = b, x = 0.5, show = 0.5, next = 0, flash = 0, kick = 0, la = table.remove(spare) or newLink(), lb = table.remove(spare) or newLink() }
-	d.ca, d.cb = Folie.shade(a, Cfg.M1[idxA].color, 0.6) or COLOR.own, Folie.shade(b, Cfg.M1[idxB].color, 0.6) or COLOR.foe
+	d.ca, d.cb = Cfg.M1[idxA].color or COLOR.own, Cfg.M1[idxB].color or COLOR.foe
 	tint(d.la, d.ca, 0.78) tint(d.lb, d.cb, 0.78)
 	for _, l in { d.la, d.lb } do for _, z in l.beams do z.Enabled = true end end
 	duels[key] = d
@@ -361,10 +361,11 @@ local function newCharge()
 	}
 end
 for i = 1, 3 do rests[i] = newCharge() end
-function M.charge(char, time)
+function M.charge(char, time, color)
 	for v in charges do if v.char == char then v.till = 0 end end
 	local v = table.remove(rests) or newCharge()
-	local c = Cfg.Spells.Critical.color
+	local c = color or Cfg.Spells.Critical.color
+	v.color = c
 	v.glow.Color, v.pull.Color, v.light.Color = CS(c), CS(c), c
 	v.glow.Enabled, v.pull.Enabled, v.light.Enabled = true, true, true
 	v.t, v.time, v.till, v.stun, v.char, v.flash = os.clock(), time, os.clock() + time, char:GetAttribute("Stun"), char, false
@@ -388,7 +389,7 @@ local function stepCharges(now)
 		v.light.Brightness = 0.4 + 2.6 * x
 		if x > 0.8 and not v.flash then
 			v.flash = true
-			M.impact(tip, Vector3.yAxis, "Ready", Cfg.Spells.Critical.color)
+			M.impact(tip, Vector3.yAxis, "Ready", v.color)
 		end
 	end
 end

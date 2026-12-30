@@ -2,17 +2,28 @@
 -- Calculé chez chaque joueur, pour les personnages proches. Les points vivent dans un repère qui suit le torse sans tourner avec lui :
 -- quand il tourne, le tissu reste donc en arrière, et la vitesse arrive comme un vent.
 local CollectionService = game:GetService("CollectionService")
+local Lowered = require(script.Parent:WaitForChild("Capuche"))
 local Cape = {}
 local PANELS = { { name = "dos", cols = 5, out = 1 }, { name = "D", cols = 3, out = -1 }, { name = "G", cols = 3, out = -1 } }
 local ROWS = 6
 local GRAVITY, AIR, GUST = 62, 1.55, 0.2 -- chute, prise au vent, flottement
 local FAR = 90
+-- la capuche : 11 colonnes d'os autour du cou, 8 rangs de l'encolure au bord du visage
+local HC, HR = 11, 8
+local NECK, PIVOT = CFrame.new(0, 1.5, 0), Vector3.new(0, 1.2, 0.12)
+-- ce que font les mains, en secondes depuis le début du geste (les mêmes temps que HoodDown et HoodUp)
+local DOWN = { hood = { 0.28, 0.68 }, take = 0.97, put = 1.40 }
+local UP = { take = 0.30, put = 0.70, hood = { 0.98, 1.44 }, hair = 1.42 }
+local GAP = { 0.1, 0.44 } -- capuche baissée, la cape s'ouvre devant : en haut, puis à l'ourlet
+local Looks = require(script.Parent:WaitForChild("Looks"))
+local HIP = Looks.MaskHip -- le masque accroché à la cuisse gauche
 local cloths = {} -- [personnage] = tissu
 local rng = Random.new()
 
-local function frame(p, c, r, cols) -- repère du tissu en un point : le long de la largeur, le long de la chute
-	local a, b = p[math.max(c - 1, 0) * ROWS + r + 1], p[math.min(c + 1, cols - 1) * ROWS + r + 1]
-	local top, low = p[c * ROWS + math.max(r - 1, 0) + 1], p[c * ROWS + math.min(r + 1, ROWS - 1) + 1]
+local function frame(p, c, r, cols, rows) -- repère du tissu en un point : le long de la largeur, le long de la chute
+	rows = rows or ROWS
+	local a, b = p[math.max(c - 1, 0) * rows + r + 1], p[math.min(c + 1, cols - 1) * rows + r + 1]
+	local top, low = p[c * rows + math.max(r - 1, 0) + 1], p[c * rows + math.min(r + 1, rows - 1) + 1]
 	local x, y = b - a, top - low
 	local z = x:Cross(y)
 	if z.Magnitude < 1e-4 or y.Magnitude < 1e-4 then return nil end
@@ -22,8 +33,7 @@ end
 
 local function build(char, part)
 	local torso = char:FindFirstChild("Torso")
-	local base = part:FindFirstChild("Cape")
-	if not torso or not base then return end
+	if not torso then return end -- les os sont rangés directement sous la pièce
 	local limbs = {}
 	for _, n in { "Torso", "Right Arm", "Left Arm", "Right Leg", "Left Leg" } do
 		local l = char:FindFirstChild(n)
@@ -32,17 +42,19 @@ local function build(char, part)
 	-- le grimoire, accroché à la ceinture sous le tissu
 	local book = char:FindFirstChild("BookBack")
 	if book then table.insert(limbs, { part = book, half = Vector3.new(book.Size.X / 2 + 0.12, book.Size.Y / 2 + 0.1, 0.4), body = true, book = true }) end
-	local c = { char = char, part = part, torso = torso, root = char:FindFirstChild("HumanoidRootPart"), limbs = limbs, panels = {}, clock = rng:NextNumber(0, 20), left = 0, still = CFrame.identity, speed = Vector3.zero }
+	local mask = char:FindFirstChild("Mask")
+	if mask then table.insert(limbs, { part = mask, half = mask.Size / 2 + Vector3.one * 0.05, mask = true }) end
+	local c = { mask = mask, char = char, part = part, torso = torso, root = char:FindFirstChild("HumanoidRootPart"), limbs = limbs, panels = {}, clock = rng:NextNumber(0, 20), left = 0, still = CFrame.identity, speed = Vector3.zero }
 	local off = torso.CFrame:ToObjectSpace(part.CFrame)
 	for _, P in PANELS do
 		local rest, bones, pos, old, len, wide, turn = {}, {}, {}, {}, {}, {}, {}
 		for col = 0, P.cols - 1 do
 			for r = 0, ROWS - 1 do
-				local bone = base:FindFirstChild(P.name .. col .. "_" .. r)
+				local bone = part:FindFirstChild(P.name .. col .. "_" .. r)
 				if not bone then return end
 				local i = col * ROWS + r + 1
 				bones[i] = bone
-				rest[i] = (off * base.CFrame * bone.CFrame).Position
+				rest[i] = (off * bone.CFrame).Position
 				pos[i] = torso.CFrame:VectorToWorldSpace(rest[i])
 				old[i] = pos[i]
 			end
@@ -53,11 +65,130 @@ local function build(char, part)
 			if col > 0 then wide[i] = (rest[i] - rest[i - ROWS]).Magnitude end
 			local x, y, z = frame(rest, col, r, P.cols)
 			local flat = CFrame.fromMatrix(Vector3.zero, x, y, z)
-			turn[i] = { flat:Inverse() * (off * base.CFrame * bone.CFrame).Rotation, (base.CFrame * bone.CFrame):Inverse() }
+			turn[i] = { flat:Inverse() * (off * bone.CFrame).Rotation, bone.CFrame:Inverse() }
 		end
-		table.insert(c.panels, { rest = rest, bones = bones, pos = pos, old = old, len = len, wide = wide, turn = turn, cols = P.cols, out = P.out })
+		-- le bord de devant de chaque pan recule quand la capuche est baissée
+		local gap
+		if P.out == -1 then
+			gap = {}
+			for i in rest do
+				local col, r = (i - 1) // ROWS, (i - 1) % ROWS
+				gap[i] = Vector3.new((if P.name == "D" then 1 else -1) * (1 - col / (P.cols - 1)) * (GAP[1] + (GAP[2] - GAP[1]) * r / (ROWS - 1)), 0, 0)
+			end
+		end
+		table.insert(c.panels, { base = rest, gap = gap, rest = table.clone(rest), bones = bones, pos = pos, old = old, len = len, wide = wide, turn = turn, cols = P.cols, out = P.out })
 	end
+	-- la capuche : sa place relevée est celle du modèle, l'autre est dans Capuche
+	local up, turn, bones = {}, {}, {}
+	for i = 1, HC * HR do
+		local col, r = (i - 1) // HR, (i - 1) % HR
+		bones[i] = part:FindFirstChild("H" .. col .. "_" .. r)
+		if not bones[i] then return end
+		up[i] = (off * bones[i].CFrame).Position
+	end
+	local polar = {}
+	for i, bone in bones do
+		local col, r = (i - 1) // HR, (i - 1) % HR
+		local x, y, z = frame(up, col, r, HC, HR)
+		turn[i] = { CFrame.fromMatrix(Vector3.zero, x, y, z):Inverse() * (off * bone.CFrame).Rotation, bone.CFrame:Inverse() }
+		local low = Lowered[col + 1][r + 1]
+		local function round(p) -- angle autour de la nuque : 0 derrière, 180 devant ; elle passe toujours par-dessus la tête
+			local a = math.atan2(p.Y - PIVOT.Y, p.Z - PIVOT.Z)
+			return if a < -math.pi / 2 then a + 2 * math.pi else a, (p - PIVOT) * Vector3.new(0, 1, 1)
+		end
+		local a0, v0 = round(up[i])
+		local a1, v1 = round(low)
+		polar[i] = { a0, v0.Magnitude, a1, v1.Magnitude, low }
+	end
+	c.hood = { up = up, turn = turn, bones = bones, polar = polar, at = table.clone(up) }
+	c.off = off
+	c.on = char:GetAttribute("Cape") == "Closed"
+	c.k = if c.on then 1 else 0 -- 1 : relevée
+	c.t = 99
 	return c
+end
+
+---------------------------------------------------------------- la capuche, les cheveux et le masque
+local function smooth(a, b, x)
+	x = math.clamp((x - a) / (b - a), 0, 1)
+	return x * x * (3 - 2 * x)
+end
+-- à la hanche, dans la main ou sur le visage
+local function wear(c, where)
+	local mask, char = c.mask, c.char
+	local weld = mask and mask.Parent and mask:FindFirstChildOfClass("Weld")
+	if not weld then return end
+	local base = char:FindFirstChild(if where == "face" then "Head" elseif where == "hand" then "Left Arm" else "Left Leg")
+	if not base then return end
+	local now = weld.Part0.CFrame * weld.C0
+	c.where, weld.Part0, weld.C0 = where, base, base.CFrame:ToObjectSpace(now)
+	c.slide = { from = weld.C0, to = if where == "face" then mask:GetAttribute("Offset") elseif where == "hip" then HIP * mask:GetAttribute("Offset") else weld.C0, t = 0, weld = weld }
+	Looks.masked(char, where == "face")
+end
+local function hair(c, on)
+	c.bald = not on
+	local h = c.char:FindFirstChild("Hair")
+	if h then h.Transparency = if on then 0 else 1 end
+end
+local function hood(c, dt)
+	local up = c.char:GetAttribute("Cape") == "Closed"
+	if up ~= c.on then
+		c.on, c.t = up, 0
+		if not up then hair(c, true) end -- les cheveux reviennent dès le début
+	end
+	if c.t < 3 then
+		local t = c.t
+		c.t += dt
+		if up then
+			if t < UP.take and c.t >= UP.take then wear(c, "hand") end
+			if t < UP.put and c.t >= UP.put then wear(c, "face") end
+			if t < UP.hair and c.t >= UP.hair then hair(c, false) end
+			c.k = math.max(if c.t < UP.hood[1] then c.k else 0, smooth(UP.hood[1], UP.hood[2], c.t))
+		else
+			if t < DOWN.take and c.t >= DOWN.take then wear(c, "hand") end
+			if t < DOWN.put and c.t >= DOWN.put then wear(c, "hip") end
+			c.k = math.min(c.k, 1 - smooth(DOWN.hood[1], DOWN.hood[2], c.t))
+		end
+	end
+	local s = c.slide
+	if s then
+		s.t = math.min(1, s.t + dt / 0.14)
+		s.weld.C0 = s.from:Lerp(s.to, s.t * s.t * (3 - 2 * s.t))
+		if s.t >= 1 then c.slide = nil end
+	end
+	if c.open ~= 1 - c.k then
+		c.open = 1 - c.k
+		for _, p in c.panels do
+			if p.gap then for i, g in p.gap do p.rest[i] = p.base[i] + g * c.open end end
+		end
+	end
+end
+local function drawHood(c)
+	local h, head = c.hood, c.char:FindFirstChild("Head")
+	if not head then return end
+	local torso = c.torso.CFrame
+	local tilt = torso:ToObjectSpace(head.CFrame) * NECK:Inverse() -- ce que la tête a bougé
+	local inv = c.part.CFrame:Inverse() * torso
+	for i, u in h.up do
+		local r = (i - 1) % HR
+		local w = math.min(r / 2.5, 1)
+		local p = if w > 0 then u:Lerp(tilt * u, w) else u
+		if c.k < 1 then
+			-- le bord part en premier, l'encolure suit
+			local k = smooth(0, 1, math.clamp((1 - c.k) * 1.3 - 0.3 * (1 - r / (HR - 1)), 0, 1))
+			local q = h.polar[i]
+			local moved = p - u
+			local a, d = q[1] + (q[3] - q[1]) * k, q[2] + (q[4] - q[2]) * k
+			local low = q[5]
+			local x = u.X + (low.X - u.X) * k + math.sign(u.X) * 0.16 * math.sin(math.pi * k) * math.min(math.abs(u.X) * 3, 1)
+			p = Vector3.new(x, PIVOT.Y + math.sin(a) * d, PIVOT.Z + math.cos(a) * d) + moved * (1 - k)
+		end
+		h.at[i] = p
+	end
+	for i, bone in h.bones do
+		local x, y, z = frame(h.at, (i - 1) // HR, (i - 1) % HR, HC, HR)
+		if x then bone.Transform = h.turn[i][2] * (inv * CFrame.fromMatrix(h.at[i], x, y, z) * h.turn[i][1]) end
+	end
 end
 
 -- distance pour sortir d'une boîte dans une direction
@@ -139,6 +270,7 @@ local function simulate(c, dt)
 		end
 		-- le corps : un point entré dedans ressort de son côté (dans le dos, ou devant)
 		for _, l in c.limbs do
+			if l.mask and c.where ~= "hip" then continue end -- sur le visage ou dans la main
 			if l.book and (p.out == -1 or (l.part.Position - at).Magnitude > 1.7) then continue end -- dans ses mains, il ne compte plus
 			local box = l.part.CFrame
 			local away = box:VectorToObjectSpace(out)
@@ -195,6 +327,7 @@ local function watch(char)
 				if not part.Parent then return end
 				local c = build(char, part)
 				if c then
+					c.where = if c.on then "face" else "hip"
 					cloths[char] = c
 					return
 				end
@@ -217,6 +350,7 @@ function Cape.step(dt)
 			cloths[char] = nil
 			continue
 		end
+		hood(c, dt)
 		if (c.torso.Position - eye).Magnitude > FAR then
 			c.at = nil
 			continue
@@ -234,6 +368,7 @@ function Cape.step(dt)
 			end
 		end
 		draw(c)
+		drawHood(c)
 	end
 end
 return Cape

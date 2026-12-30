@@ -12,7 +12,7 @@ local GREEN = Color3.fromRGB(44, 84, 52)
 local INK, RED = Color3.fromRGB(36, 42, 62), Color3.fromRGB(128, 38, 32)
 local W, H = 619, 400 -- en pixels de dessin
 local WORLD = { sx = 1.0417, ox = 256.34, sz = 1.0195, oz = -240.6 } -- pixels par stud, et où tombe l'origine du monde
-local STEP, TURN, SIDE, LIFE = 3.2, math.rad(16), 3, 3.5 -- un pied se lève quand il est à STEP pixels de sa place, ou tourné de TURN ; écart gauche-droite ; durée d'une trace (s)
+local STEP, TURN, SIDE = 3.2, math.rad(16), 3 -- un pied se lève quand il est à STEP pixels de sa place, ou tourné de TURN ; écart gauche-droite
 
 local function new(class, props, parent)
 	local x = Instance.new(class)
@@ -141,12 +141,6 @@ local function stride(w, dt)
 	end
 	-- un seul pied à la fois, et jamais deux fois de suite le même quand il marche
 	if pick and w.wait <= 0 and not (w.last == pick and w.feet[if pick.s < 0 then 2 else 1].t < 1) then
-		if (pick.at - w.at).Magnitude > SIDE * 0.5 then
-			local print = mark(pick.at, pick.angle, pick.s < 0, 1)
-			print.ImageTransparency = 0.35
-			TweenService:Create(print, TweenInfo.new(LIFE, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { ImageTransparency = 1 }):Play()
-			task.delay(LIFE, print.Destroy, print)
-		end
 		pick.from, pick.a0, pick.a1, pick.t = pick.at, pick.angle, w.angle, 0
 		pick.to = place(w.at + w.speed * (time + 0.07), w.angle, pick.s) -- un peu devant lui
 		w.last, w.wait = pick, time * 0.8
@@ -219,7 +213,7 @@ function Carte.look(char)
 		-- sa tête est entre la caméra et la carte : elle s'efface, seulement pour lui
 		local near = (cam.CFrame.Position - head.Position).Magnitude < 2.2 and blend > 0
 		for _, p in char:GetChildren() do
-			if p:IsA("BasePart") and (p == head or (p.Position - head.Position).Magnitude < 0.95) and p.Name ~= "Torso" then
+			if p:IsA("BasePart") and (p == head or (p.Position - head.Position).Magnitude < 0.95 or p.Name == "Cape" or p.Name == "Mask" and char:GetAttribute("Cape") == "Closed") and p.Name ~= "Torso" then
 				p.LocalTransparencyModifier = if near then 1 else 0
 				hidden[p] = true
 			end

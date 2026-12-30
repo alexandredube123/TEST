@@ -211,7 +211,10 @@ function L.apply(char, look)
 	eyes[1].Parent, eyes[2].Parent = char, char
 
 	-- tenue, puis cheveux
-	local outfit = L.Lists.Outfit[look.Outfit]
+	-- un uniforme donné par le jeu (attribut Uniform) passe avant la tenue choisie, et se porte sans manteau
+	local uniform = char:GetAttribute("Uniform")
+	if not (uniform and script.Parent.Outfits:FindFirstChild(uniform)) then uniform = nil end
+	local outfit = if uniform then { model = uniform } else L.Lists.Outfit[look.Outfit]
 	char:SetAttribute("Outfit", outfit and outfit.model) -- la fumée s'en sert pour la couleur des morceaux
 	local wardrobe = outfit and script.Parent.Outfits:FindFirstChild(outfit.model)
 	for _, src in wardrobe and wardrobe:GetChildren() or {} do
@@ -226,7 +229,7 @@ function L.apply(char, look)
 			p.Parent = char
 		end
 	end
-	local coat = L.Lists.Coat[look.Coat]
+	local coat = if uniform then nil else L.Lists.Coat[look.Coat]
 	char:SetAttribute("Coat", coat and coat.model)
 	local rack = coat and coat.model and script.Parent.Coats:FindFirstChild(coat.model)
 	for _, src in rack and rack:GetChildren() or {} do
@@ -265,37 +268,56 @@ function L.apply(char, look)
 	L.cape(char, char:GetAttribute("Cape"))
 end
 
--- la cape, par-dessus tout le reste : nil, "Open" ou "Closed". Le manteau est enlevé dessous, et les cheveux rentrent dans le capuchon
+-- la cape, par-dessus tout le reste : nil, "Open" (capuche baissée, masque à la hanche) ou "Closed" (capuche relevée, masque sur le visage).
+-- Le manteau est enlevé dessous. Ici, seulement l'état de départ ; Cape fait bouger la capuche, le masque et les cheveux
+L.MaskHip = CFrame.new(-0.1, 0.02, 0.04) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(0, 0, math.rad(7))
+-- le visage et les lunettes s'effacent sous le masque : rien ne dépasse autour
+function L.masked(char, on)
+	for _, x in char:GetChildren() do
+		if not (x.Name == "Face" or x.Name:find("^Eye") or x.Name:find("^Glasses")) or not x:GetAttribute("LookPart") then continue end
+		for _, p in { x, table.unpack(x:GetChildren()) } do
+			if not (p:IsA("BasePart") or p:IsA("Decal")) then continue end
+			if on then
+				p:SetAttribute("Clear", p:GetAttribute("Clear") or p.Transparency)
+				p.Transparency = 1
+			elseif p:GetAttribute("Clear") then
+				p.Transparency = p:GetAttribute("Clear")
+				p:SetAttribute("Clear", nil)
+			end
+		end
+	end
+end
 function L.cape(char, kind)
-	local kit = kind and script.Parent.Capes:FindFirstChild(kind)
-	local torso, head = char:FindFirstChild("Torso"), char:FindFirstChild("Head")
-	if not kit or not torso or not head then return end
+	local kit = script.Parent.Capes
+	local torso, head, leg = char:FindFirstChild("Torso"), char:FindFirstChild("Head"), char:FindFirstChild("Left Leg")
+	if not kind or not torso or not head or not leg then return end
+	local up = kind == "Closed"
 	for _, x in char:GetChildren() do
 		if x:GetAttribute("LookPart") and x.Name:find("^Coat") then x:Destroy() end
 	end
 	char:SetAttribute("Coat", nil)
-	local function wear(src, limb)
+	-- le masque d'abord : le tissu le cherche quand la cape arrive
+	local mask = kit.Mask:Clone()
+	mask:SetAttribute("LookPart", true)
+	local at = if up then head else leg
+	local hold = Instance.new("Weld")
+	hold.Part0, hold.Part1, hold.C0 = at, mask, if up then mask:GetAttribute("Offset") else L.MaskHip * mask:GetAttribute("Offset")
+	mask.CFrame = at.CFrame * hold.C0
+	hold.Parent = mask
+	mask.Anchored, mask.Parent = false, char
+	for _, src in kit:GetChildren() do
+		if src.Name == "Mask" then continue end
 		local p = src:Clone()
 		p:SetAttribute("LookPart", true)
-		p.CFrame = limb.CFrame * src:GetAttribute("Offset")
+		p.CFrame = torso.CFrame * src:GetAttribute("Offset")
 		local w = Instance.new("WeldConstraint")
-		w.Part0, w.Part1 = limb, p
+		w.Part0, w.Part1 = torso, p
 		w.Parent = p
 		p.Anchored, p.Parent = false, char
 	end
-	for _, src in kit:GetChildren() do wear(src, torso) end
-	wear(script.Parent.Capes.Hood, head)
-	local hair = char:FindFirstChild("Hair")
-	if hair and hair:GetAttribute("LookPart") then
-		local at = head.CFrame:ToObjectSpace(hair.CFrame)
-		local top = at.Y + hair.Size.Y / 2
-		local k = Vector3.new(math.min(1, 1.62 / hair.Size.X), if top > 0.86 then math.max(0.7, (hair.Size.Y - top + 0.86) / hair.Size.Y) else 1, math.min(1, 1.62 / hair.Size.Z))
-		local low = at.Y - hair.Size.Y / 2
-		local w = hair:FindFirstChildOfClass("WeldConstraint")
-		w.Enabled = false
-		hair.Size *= k
-		hair.CFrame = head.CFrame * (at.Rotation + Vector3.new(at.X * k.X, low + hair.Size.Y / 2, math.clamp(at.Z * k.Z, -0.1, 0.16)))
-		w.Enabled = true
+	if up then
+		L.masked(char, true)
+		if char:FindFirstChild("Hair") then char.Hair.Transparency = 1 end
 	end
 end
 

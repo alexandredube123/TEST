@@ -4,6 +4,7 @@
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
 local Folie = require(script.Parent:WaitForChild("Folie"))
+local Son = require(script.Parent:WaitForChild("Son"))
 local Players = game:GetService("Players")
 
 local SHEET = "rbxassetid://74389794139381" -- planche 4x4 de fumée
@@ -108,6 +109,7 @@ local TINT = { -- couleur de la fumée au moment où elle quitte le tissu : { ha
 	Argyle = { Color3.fromRGB(62, 62, 84), Color3.fromRGB(140, 126, 98) },
 	Punk = { Color3.fromRGB(46, 45, 43), Color3.fromRGB(112, 30, 34) },
 	Cardigan = { Color3.fromRGB(110, 76, 106), Color3.fromRGB(150, 114, 72) },
+	Hexer = { Color3.fromRGB(44, 41, 42), Color3.fromRGB(36, 32, 31) },
 	Fairisle = { Color3.fromRGB(186, 172, 140), Color3.fromRGB(78, 104, 128) },
 }
 local COAT = { Corduroy = Color3.fromRGB(104, 66, 40), Jean = Color3.fromRGB(78, 102, 128) }
@@ -175,7 +177,7 @@ local function dress(char)
 		end
 		local style = hair and hair:GetAttribute("Style")
 		local sa = hair and hair:FindFirstChildOfClass("SurfaceAppearance")
-		if style and Layers:FindFirstChild("Hair" .. style .. "_1") then group("Hair", "Hair" .. style, head, hair, sa, sa and sa.Color:Lerp(INK, 0.75) or INK) end
+		if style and hair.Transparency < 1 and Layers:FindFirstChild("Hair" .. style .. "_1") then group("Hair", "Hair" .. style, head, hair, sa, sa and sa.Color:Lerp(INK, 0.75) or INK) end
 	end
 	-- tout ce qui disparaît d'un coup au moment de l'échange ; yeux et baguette partent avec leur membre
 	for _, x in char:GetDescendants() do
@@ -183,7 +185,7 @@ local function dress(char)
 			local top = x
 			while top.Parent and top.Parent ~= char do top = top.Parent end
 			local n = top.Name
-			table.insert(s.hide, { x, if n == "Wand" then "Right Arm" elseif n == "WandHip" or n == "Holster" then "Right Leg" elseif n:find("^Book") then "Torso" elseif n:find("^Eye") or n:find("^Glasses") then "Head" else nil })
+			table.insert(s.hide, { x, if n == "Wand" then "Right Arm" elseif n == "WandHip" or n == "Holster" then "Right Leg" elseif n:find("^Book") then "Torso" elseif n:find("^Eye") or n:find("^Glasses") then "Head" else nil, n == "Cape" or n == "Mask" or n:find("^Clasp") ~= nil })
 		end
 	end
 	skins[char] = s
@@ -308,6 +310,89 @@ local function evaporate(c)
 	end
 end
 
+---------------------------------------------------------------- effacé par Delere : le corps devient cendre, s'effrite de la tête aux pieds et part au vent
+-- les mêmes couches que pour la fumée. Rien ne revient
+local ASHES, BONE = Color3.fromRGB(148, 140, 126), Color3.fromRGB(206, 196, 174)
+local CRUMBLE = { -- { départ, durée } en secondes
+	Hair = { 0.3, 0.4 }, Head = { 0.34, 0.45 }, CoatRightArm = { 0.5, 0.6 }, CoatLeftArm = { 0.58, 0.6 }, ["Right Arm"] = { 0.52, 0.6 }, ["Left Arm"] = { 0.6, 0.6 },
+	CoatTorso = { 0.62, 0.75 }, Torso = { 0.64, 0.75 }, ["Right Leg"] = { 1.15, 0.65 }, ["Left Leg"] = { 1.24, 0.65 },
+}
+local dying = {}
+local function erase(char)
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if not root or dying[char] then return end
+	local s = skins[char] or dress(char)
+	s.busy = true
+	dying[char] = { skin = s, t = 0 }
+	local wind = (-root.CFrame.LookVector + root.CFrame.RightVector * 0.35) * 8
+	for _, g in s.groups do
+		local e = g.smoke
+		e.Color = ColorSequence.new(g.tint:Lerp(ASHES, 0.7), BONE)
+		e.Rate, e.Lifetime, e.Speed, e.Drag, e.LightInfluence = 60 + 46 * g.size.X * g.size.Z, NR(0.7, 1.8), NR(0.2, 1.4), 1.2, 1
+		e.Acceleration = wind + Vector3.new(0, 2.5, 0)
+		e.Size = NS({ K(0, 0.3), K(0.3, 1), K(1, 2.7) })
+		e.Transparency = NS({ K(0, 0.55), K(0.15, 0.4), K(1, 1) })
+		-- les grains : ils tombent un peu, puis le vent les prend
+		g.grain = new("ParticleEmitter", {
+			Texture = "rbxassetid://128526074931596", Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume, ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward,
+			Rate = 150 + 190 * g.size.X * g.size.Z, Lifetime = NR(0.7, 1.7), Speed = NR(0.4, 2.6), SpreadAngle = Vector2.new(180, 180), Drag = 1, Acceleration = wind * 1.3 + Vector3.new(0, -4, 0),
+			Size = NS({ K(0, 0.22), K(1, 0.1) }), Color = ColorSequence.new(g.tint:Lerp(ASHES, 0.45), BONE), Transparency = NS({ K(0, 0), K(0.7, 0.15), K(1, 1) }), LightEmission = 0, LightInfluence = 1, Enabled = false,
+		}, g.slice)
+		for _, l in g.layers do show(l, true) end
+		g.gone = false
+	end
+	for _, h in s.hide do
+		if not h[2] and not h[3] then h[1].LocalTransparencyModifier = 1 end
+	end
+	s.box.Parent = folder
+	Son.Cue("SmokeIn", root, 0.9, 0.72)
+end
+local function crumble(d, dt)
+	local s = d.skin
+	d.t += dt
+	local t = d.t
+	table.clear(parts)
+	table.clear(places)
+	local pale = math.clamp(t / 0.32, 0, 1) * 0.72 -- tout le corps perd d'abord ses couleurs
+	for name, g in s.groups do
+		local w, n = CRUMBLE[name], #g.layers
+		local cf = g.base.CFrame * g.offset
+		for k, l in g.layers do
+			local at = w[1] + w[2] * (1 - (k - 0.5) / n) -- le haut d'abord
+			if l.on and t >= at then show(l, false) end
+			if l.on then
+				local ink = math.max(pale, math.clamp(1 - (at - t) / 0.16, 0, 1))
+				if math.abs(ink - l.ink) > 0.02 then
+					l.ink = ink
+					l.part.Color = l.color:Lerp(ASHES, ink)
+					if l.sa then l.sa.Color = l.tint:Lerp(ASHES, ink) end
+					for _, f in l.face or {} do f.Transparency = math.min(1, ink * 1.3) end
+					if l.tex then
+						l.part.Color = if ink > 0.5 then ASHES else l.color
+						l.part.TextureID = if ink > 0.5 then "" else l.tex
+					end
+				end
+				table.insert(parts, l.part)
+				table.insert(places, cf)
+			end
+		end
+		local u = (t - w[1]) / w[2]
+		local on = u > -0.05 and u < 1.05
+		g.smoke.Enabled, g.grain.Enabled = on, on
+		table.insert(parts, g.slice)
+		table.insert(places, g.base.CFrame * CFrame.new(0, (0.5 - math.clamp(u, 0, 1)) * g.size.Y * 0.95, 0))
+		if u > 0.35 and not g.gone then
+			g.gone = true
+			hide(s, name, true)
+		end
+	end
+	for _, h in s.hide do
+		if h[3] then h[1].LocalTransparencyModifier = math.clamp((t - 0.3) / 0.75, 0, 1) end
+	end
+	workspace:BulkMoveTo(parts, places, Enum.BulkMoveMode.FireCFrameChanged)
+	return t > 2.1
+end
+
 -- sous forme de fumée, les bruits de Roblox (pas, saut, chute, réception) sont coupés, pour lui et pour les autres
 local mute = new("SoundGroup", { Name = "SmokeMute", Volume = 0 }, game:GetService("SoundService"))
 local BODY = { Running = true, Jumping = true, Landing = true, FreeFalling = true, Climbing = true, GettingUp = true, Splash = true, Swimming = true }
@@ -318,7 +403,7 @@ local function hush(char, on)
 	end
 end
 
-local Fumee = {}
+local Fumee = { hush = hush }
 local function update(char)
 	local mine = char == Players.LocalPlayer.Character
 	local on = char.Parent ~= nil and (if mine then char:GetAttribute("SmokeLocal") else char:GetAttribute("Smoke")) == true
@@ -367,6 +452,9 @@ local function watch(char)
 			if char.Parent and not skins[char] then dress(char) end
 		end)
 	end
+	local function lost() if char:GetAttribute("Slain") == "Dust" then erase(char) end end
+	char:GetAttributeChangedSignal("Slain"):Connect(lost)
+	char:GetAttributeChangedSignal("Cape"):Connect(function() task.delay(1.6, forget, char) end) -- cheveux cachés ou non sous la capuche
 	char:GetAttributeChangedSignal("Smoke"):Connect(function() update(char) end)
 	char:GetAttributeChangedSignal("SmokeLocal"):Connect(function() update(char) end)
 	char.AncestryChanged:Connect(function() update(char) end)
@@ -377,6 +465,14 @@ for _, c in CollectionService:GetTagged("Fighter") do task.spawn(watch, c) end
 
 RunService:BindToRenderStep("Smoke", Enum.RenderPriority.Last.Value, function(dt)
 	local now = os.clock()
+	for char, d in dying do
+		if crumble(d, dt) then
+			dying[char] = nil
+			for _, g in d.skin.groups do g.smoke.Enabled, g.grain.Enabled = false, false end
+			skins[char] = nil
+			task.delay(2, d.skin.box.Destroy, d.skin.box)
+		end
+	end
 	for char, c in clouds do
 		local root = char:FindFirstChild("HumanoidRootPart")
 		if not root then continue end

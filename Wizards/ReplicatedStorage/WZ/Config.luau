@@ -47,6 +47,7 @@ local C = {
 		Clash3 = id(125747168743105),
 		ClashFling = id(120393952726118), -- arracher les deux sorts sur le côté
 		SitA = id(84171268234701), SitB = id(140070371736097), SitC = id(92846892601453), -- assis sur un banc
+		HoodDown = id(135243451212342), HoodUp = id(110362792527168), CastAvada = id(75781444890106), CastDelere = id(94128266145864), -- capuche et masque (T) ; les deux sorts qui tuent
 		BroomCall = id(135609158552344), BroomRide = id(93137014829313),
 		CrucioHold = id(97262115948758), -- tenir le sort
 		CastSectum = id(121334832900295),
@@ -126,18 +127,23 @@ local C = {
 		Disarm = { name = "Exarmo", text = "A red bolt that throws the wand out of your opponent's hand.", anim = "CastDisarm", cast = 0.3, len = 0.74, dmg = 4, speed = 92, radius = 0.85, size = 0.95, mana = 22, cooldown = 7, knock = 24, disarm = 3, color = Color3.fromRGB(226, 38, 44) }, -- disarm : secondes sans baguette
 		-- s'il touche, garder la touche enfoncée fait durer le sort et vide la mana.
 		-- hold : drain = mana par seconde, dmg toutes les « tick » secondes, time = durée maximum, range = distance maximum, short = durée si la touche est déjà relâchée
-		Crucio = { name = "Crucio", text = "If the curse lands, hold the key: your victim cannot move while the pain lasts. It burns through your mana.", anim = "CastCrucio", cast = 0.3, len = 0.62, dmg = 4, speed = 120, radius = 0.75, size = 0.7, mana = 16, cooldown = 12, mad = 14, color = Color3.fromRGB(200, 14, 34),
-			hold = { drain = 26, mad = 5, dmg = 2, tick = 0.3, time = 4, range = 55, short = 0.45 } },
+		Crucio = { name = "Crucio", text = "If the curse lands, hold the key: your victim cannot move while the pain lasts. It burns through your mana.", anim = "CastCrucio", cast = 0.3, len = 0.62, dmg = 4, speed = 120, radius = 0.75, size = 0.7, mana = 16, cooldown = 12, mad = 3, color = Color3.fromRGB(200, 14, 34),
+			hold = { drain = 26, mad = 1, dmg = 2, tick = 0.3, time = 4, range = 55, short = 0.45 } },
 		-- deux lames croisées, larges et courtes. La plaie saigne à chaque pas de la victime ; si elle ne bouge plus, elle se referme.
 		-- casts = départ de chaque lame ; blade : largeur et angles ; bleed : dégâts par stud parcouru, par seconde sans bouger, maximum, durée, et temps immobile pour la refermer
-		Sectum = { name = "Sectumsempra", text = "Two crossing blades. The wound reopens with every step the victim takes. Standing still lets it close.", anim = "CastSectum", cast = 0.235, casts = { 0.235, 0.42 }, len = 0.84, dmg = 7, speed = 118, radius = 0.5, size = 0.8, mana = 30, cooldown = 10, life = 0.55, mad = 10, color = Color3.fromRGB(206, 222, 232),
+		Sectum = { name = "Sectumsempra", text = "Two crossing blades. The wound reopens with every step the victim takes. Standing still lets it close.", anim = "CastSectum", cast = 0.235, casts = { 0.235, 0.42 }, len = 0.84, dmg = 7, speed = 118, radius = 0.5, size = 0.8, mana = 30, cooldown = 10, life = 0.55, mad = 2, color = Color3.fromRGB(206, 222, 232),
 			blade = { width = 6, tilt = { 36, -36 } }, bleed = { step = 0.24, still = 0.6, max = 24, time = 7, close = 1.8 } },
 		-- la baguette éclaire. Un appui l'allume, un autre l'éteint
 		Lumos = { name = "Lumos", text = "Light at the tip of your wand. Press again to put it out.", anim = "CastLumos", cast = 0.24, len = 0.42, mana = 4, cooldown = 0.6, light = true, color = Color3.fromRGB(214, 232, 255) },
 		-- garder la touche : un bouclier devant soi arrête tous les sorts. drain : mana par seconde ; tax : mana perdue par point de dégâts arrêté ; radius : taille ; time : durée maximum ; short : durée si la touche est déjà relâchée ; broken : délai quand il se brise
 		Protego = { name = "Protego", text = "Hold the key: a shield stops every spell that comes from the front. A critical shatters it.", anim = "CastProtego", cast = 0.1, len = 0.4, mana = 12, cooldown = 5, color = Color3.fromRGB(150, 196, 255),
 			shield = { drain = 14, tax = 1.1, radius = 4.3, time = 4, short = 0.4, broken = 11 } },
+		-- les deux sorts qui tuent d'un coup. kill : ce que devient la victime (« Slain » : elle tombe morte ; « Dust » : elle s'efface en poussière).
+		-- lents et chers : on les esquive, ou Protego les arrête et se brise. Impossible à parer. heavy : distance à laquelle ils touchent un corps
+		Avada = { name = "Avada Kedavra", text = "One green flash, and it is over. It cannot be parried. Dodge it, or lose your shield to it.", anim = "CastAvada", cast = 0.75, len = 1.4, speed = 118, radius = 0.6, size = 1.7, mana = 70, cooldown = 45, heavy = 1.7, mad = 5, kill = "Slain", color = Color3.fromRGB(58, 255, 92) },
+		Delere = { name = "Delere", text = "Wipes a body out of the world: flesh, clothes, bones. What is left blows away. It works on the dead too.", anim = "CastDelere", cast = 0.6, len = 1.3, speed = 96, radius = 0.6, size = 1.5, mana = 80, cooldown = 60, heavy = 1.7, mad = 5, kill = "Dust", color = Color3.fromRGB(214, 202, 176) },
 	},
+	Corpse = 12, -- secondes avant qu'un mannequin ou un passant tué par un de ces sorts revienne
 	-- critique (touche R) : un gros sort lent à partir, impossible à parer. On l'esquive, ou Protego l'arrête et se brise. punish : dégâts multipliés si la cible est déjà sonnée. quick : vitesse du geste juste après une parade réussie
 	-- (il est ajouté aux sorts plus bas, sans prendre de case)
 	Riposte = 1.2, -- secondes après une parade réussie pendant lesquelles R part presque tout de suite
@@ -157,7 +163,7 @@ local C = {
 		{ id = "IronboundDuelist", name = "Ironbound Duelist", text = "Dark oak held by iron rings. Heavy for a wand, and proud of it." },
 		{ id = "CrookedThorn", name = "Crooked Thorn", text = "Blackthorn, cut in winter. Nobody straightened it. Nobody could." },
 	},
-	Slots = { "Disarm", "Crucio", "Sectum", "Lumos", "Protego" }, -- touche 1, 2, 3... (viendra du grimoire)
+	Slots = { "Disarm", "Crucio", "Sectum", "Lumos", "Protego", "Avada", "Delere" }, -- touche 1, 2, 3... (viendra du grimoire)
 	Parkour = {
 		Accel = { up = 26, down = 34, ground = 20, air = 5, max = 38 }, -- prise de vitesse, ralentissement, puis perte d'élan au sol et en l'air
 		DoubleTap = 0.3, -- temps maximum entre les deux W pour sprinter

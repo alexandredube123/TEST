@@ -6,6 +6,8 @@ local WZ = script.Parent
 local Cfg = require(WZ:WaitForChild("Config"))
 local Corps = require(WZ:WaitForChild("Corps"))
 local Son = require(WZ:WaitForChild("Son"))
+local Fumee = require(WZ:WaitForChild("Fumee"))
+local SEAT = CFrame.new(0, 0.16, 0) -- un peu remonté : le manche passe dans les deux poings
 local Kit = WZ:WaitForChild("BroomModel")
 local CALL = Cfg.Broom.call
 local AWAY = 1.3 -- durée du départ
@@ -56,6 +58,7 @@ local function stop(char)
 	local b = flying[char]
 	if not b then return end
 	flying[char] = nil
+	Fumee.hush(char, false)
 	b.t = 0
 	b.v = if b.root.Parent then b.root.AssemblyLinearVelocity else Vector3.zero
 	leaving[b] = true
@@ -86,6 +89,12 @@ RunService.RenderStepped:Connect(function(dt)
 		local rig = Corps.Rigs[char]
 		local ride = b.root.CFrame
 		if rig and rig.lean and rig.seat and b.t > CALL then ride *= CFrame.new(rig.seat) * rig.lean * CFrame.new(-rig.seat) end
+		ride *= SEAT
+		-- en l'air, pas un bruit de pas
+		if not b.quiet and b.t > CALL * 0.9 then
+			b.quiet = true
+			Fumee.hush(char, true)
+		end
 		local u = math.clamp(b.t / (CALL + 0.06), 0, 1)
 		if u < 1 then
 			local e = 1 - (1 - u) ^ 1.7

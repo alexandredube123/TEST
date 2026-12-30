@@ -13,16 +13,16 @@ local PI = math.pi
 
 -- geste : durée du passage vers lui (secondes). Tout le reste (repos, marche...) est de la locomotion
 local FADE = {
-	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Critical = 0.1, Clash = 0.1, Clash2 = 0.1, Clash3 = 0.1, ClashFling = 0.05, SitA = 0.34, SitB = 0.34, SitC = 0.34, BroomCall = 0.12, BroomRide = 0.16, CastCrucio = 0.08, CrucioHold = 0.12, CastSectum = 0.08, CastProtego = 0.05, ProtegoHold = 0.08, CastLumos = 0.1, Agony = 0.09, Door = 0.1, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, BookOpen = 0.12, BookRead = 0.12, BookClose = 0.1, MapOpen = 0.12, MapRead = 0.12, MapClose = 0.1, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
+	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Critical = 0.1, Clash = 0.1, Clash2 = 0.1, Clash3 = 0.1, ClashFling = 0.05, SitA = 0.34, SitB = 0.34, SitC = 0.34, HoodDown = 0.14, HoodUp = 0.14, CastAvada = 0.1, CastDelere = 0.1, Slain = 0.07, BroomCall = 0.12, BroomRide = 0.16, CastCrucio = 0.08, CrucioHold = 0.12, CastSectum = 0.08, CastProtego = 0.05, ProtegoHold = 0.08, CastLumos = 0.1, Agony = 0.09, Door = 0.1, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, BookOpen = 0.12, BookRead = 0.12, BookClose = 0.1, MapOpen = 0.12, MapRead = 0.12, MapClose = 0.1, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
 	Slide = 0.13, SlideJump = 0.11, Vault = 0.13, Mantle = 0.12, WallUp = 0.07, Climb = 0.15, WallRunLeft = 0.16, WallRunRight = 0.16,
 	SmokeIn = 0.08, SmokeOut = 0.05, DodgeL = 0.08, DodgeR = 0.08, DodgeB = 0.08, DodgeF = 0.08, Roll = 0.12, RollB = 0.12, RollL = 0.12, RollR = 0.12,
 }
-local PLANTED = { Agony = true, Clash = true, Clash2 = true, Clash3 = true, ClashFling = true, SitA = true, SitB = true, SitC = true, BroomCall = true, BroomRide = true, Slide = true, SlideJump = true, Vault = true, Mantle = true, WallUp = true, Climb = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, SmokeOut = true, DodgeL = true, DodgeR = true, DodgeB = true, DodgeF = true, Roll = true, RollB = true, RollL = true, RollR = true } -- les jambes viennent du clip
-local FREE_LEGS = { BroomRide = true, WallUp = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, Roll = true, RollB = true, RollL = true, RollR = true } -- acrobaties : elles suivent le torse exactement
+local PLANTED = { Slain = true, Agony = true, Clash = true, Clash2 = true, Clash3 = true, ClashFling = true, SitA = true, SitB = true, SitC = true, BroomCall = true, BroomRide = true, Slide = true, SlideJump = true, Vault = true, Mantle = true, WallUp = true, Climb = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, SmokeOut = true, DodgeL = true, DodgeR = true, DodgeB = true, DodgeF = true, Roll = true, RollB = true, RollL = true, RollR = true } -- les jambes viennent du clip
+local FREE_LEGS = { Slain = true, BroomRide = true, WallUp = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, Roll = true, RollB = true, RollL = true, RollR = true } -- acrobaties : elles suivent le torse exactement
 local ARM_LAG = { Vault = 0.08, SlideJump = 0.1, WallRunLeft = 0.1, WallRunRight = 0.1, Slide = 0.08 }
 -- en mouvement, seul ce bras fait le geste : le reste continue de marcher ou de courir
 local WAND_ARM = { ["Right Arm"] = true, Katana = true }
-local AWAY = { SitA = true, SitB = true, SitC = true, BroomCall = true, BroomRide = true } -- la baguette attend à la hanche
+local AWAY = { HoodDown = true, HoodUp = true, SitA = true, SitB = true, SitC = true, BroomCall = true, BroomRide = true } -- la baguette attend à la hanche
 local ONE_ARM = { Draw = WAND_ARM, Sheathe = WAND_ARM, Door = { ["Left Arm"] = true } }
 local STANCES = { Idle = true, IdleFree = true, Combat = true }
 local WALK = { Idle = "Walk", IdleFree = "WalkFree", Combat = "CombatWalk" }
@@ -30,7 +30,9 @@ local WALK = { Idle = "Walk", IdleFree = "WalkFree", Combat = "CombatWalk" }
 -- le bruit d'un geste, au moment exact où il arrive (secondes) : entendu par tout le monde autour
 local NOISE = {
 	M1_1 = { { 0.03, "Swing" } }, M1_2 = { { 0.03, "Swing" } }, M1_3 = { { 0.03, "Swing" } }, M1_4 = { { 0.05, "Swing" } },
-	CastDisarm = { { 0.08, "Swing" } }, CastCrucio = { { 0.1, "Swing" } }, CastSectum = { { 0.1, "Swing" }, { 0.32, "Swing" } },
+	CastDisarm = { { 0.08, "Swing" } }, CastCrucio = { { 0.1, "Swing" } }, CastAvada = { { 0.12, "Swing" }, { 0.64, "Swing" } }, CastDelere = { { 0.1, "Swing" }, { 0.52, "Swing" } },
+	HoodDown = { { 0.26, "Sheathe", true }, { 1.36, "BookTake", true } }, HoodUp = { { 0.24, "BookTake", true }, { 0.98, "Sheathe", true } },
+	CastSectum = { { 0.1, "Swing" }, { 0.32, "Swing" } },
 	CastProtego = { { 0.05, "Swing" } }, CastLumos = { { 0.1, "Swing" } },
 	Parry = { { 0, "Swing" } }, Parry2 = { { 0, "Swing" } },
 	Draw = { { 0.02, "Draw", true } }, Sheathe = { { 0.18, "Sheathe", true } },
@@ -288,6 +290,12 @@ local function step(rig, dt)
 		elseif FADE[name] and Clips.Has(name) then
 			if t.serial > best then action, best = { name = name, time = t.track.TimePosition, serial = t.serial }, t.serial end
 		end
+	end
+	-- mort debout ou par terre : aucune piste Roblox ne joue plus, la chute est faite ici. Effacé par Delere, il reste figé là où il en était
+	local slain = rig.char:GetAttribute("Slain")
+	if slain then
+		rig.slain = if slain == "Dust" and (rig.slain or 0) < 0.12 then math.min((rig.slain or 0) + dt, 0.1) else (rig.slain or 0) + dt
+		action = { name = "Slain", time = math.min(rig.slain, Clips.Get("Slain").Length), serial = 1e9 }
 	end
 	local stance = rig.stance
 	for name in STANCES do
@@ -668,7 +676,7 @@ for _, c in CollectionService:GetTagged("Fighter") do task.spawn(add, c) end
 RunService.PreSimulation:Connect(function(dt)
 	local eye = workspace.CurrentCamera.CFrame.Position
 	for _, rig in rigs do
-		if rig.root.Parent and rig.hum.Health > 0 and not rig.hum.Sit and (rig.root.Position - eye).Magnitude < 170 then step(rig, dt) end
+		if rig.root.Parent and (rig.hum.Health > 0 or rig.char:GetAttribute("Slain")) and not rig.hum.Sit and (rig.root.Position - eye).Magnitude < 170 then step(rig, dt) end
 	end
 end)
 

@@ -32,6 +32,14 @@ Remote.OnServerEvent:Connect(function(player, what, value)
 		local char = player.Character
 		if char and char:FindFirstChild("Head") then
 			char:SetAttribute("Cape", value)
+			if value and char:FindFirstChild("Cape") then return end -- déjà sur lui : il relève ou baisse sa capuche
+			Looks.apply(char, Looks.read(player))
+		end
+	elseif what == "Uniform" and (value == nil or type(value) == "string" and WZ.Outfits:FindFirstChild(value)) then
+		player:SetAttribute("Uniform", value)
+		local char = player.Character
+		if char and char:FindFirstChild("Head") then
+			char:SetAttribute("Uniform", value)
 			Looks.apply(char, Looks.read(player))
 		end
 	end

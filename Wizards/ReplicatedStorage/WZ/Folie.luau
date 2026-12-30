@@ -11,14 +11,10 @@ function Folie.of(char)
 	local v = char and char:GetAttribute("Sanity")
 	return v and math.clamp(1 - v / Cfg.Sanity.max, 0, 1)
 end
--- couleur d'un sort, et à quel point il est noir. Sans couleur à lui (M1), le sort va du blanc au noir. keep : ce qu'il garde toujours de sa couleur
-function Folie.shade(char, color, keep)
+-- couleur d'un sort, et à quel point il est noir. Un vrai sort garde toujours sa couleur ; seuls les projectiles de base (M1) vont du blanc au noir
+function Folie.shade(char, color)
 	local m = Folie.of(char)
-	if not m then return color, 0 end
-	if color then
-		local k = m * m * (1 - (keep or 0.1))
-		return color:Lerp(Folie.BLACK, k), k
-	end
+	if not m or color then return color, 0 end
 	local c = if m < 0.45 then WHITE:Lerp(GREY, m / 0.45) elseif m < 0.75 then GREY:Lerp(VIOLET, (m - 0.45) / 0.3) else VIOLET:Lerp(Folie.BLACK, (m - 0.75) / 0.25)
 	return c, math.clamp((m - 0.2) / 0.7, 0, 1)
 end

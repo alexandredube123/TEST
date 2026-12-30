@@ -160,6 +160,7 @@ local function cast(slot, name)
 	me.held = if m.hold then slot else nil
 	Combat:FireServer("Cast", name)
 	launch(name, m.anim, now, if quick then m.quick else 1)
+	if m.kill then Spell.charge(me.char, m.cast, m.color) end
 	if m.punish then
 		Spell.charge(me.char, m.cast / (if quick then m.quick else 1))
 		me.riposte = nil
@@ -307,6 +308,16 @@ ctx:WaitForChild("Wand").Pressed:Connect(function()
 	if me then equip(not me.armed) end
 end)
 
+-- T : relever la capuche et mettre le masque, ou l'inverse. Le geste part quand l'attribut Cape change (aussi depuis le panneau d'essai)
+ctx:WaitForChild("Hood").Pressed:Connect(function()
+	local s, now = me, os.clock()
+	local cape = s and s.char:GetAttribute("Cape")
+	if not cape or UIS:GetFocusedTextBox() or s.book or s.move or s.clash or s.char:GetAttribute("Disarmed") or now < s.ready or now < s.busy or now < s.stun or now < s.parrying or now < (s.hoodAt or 0) or s.hum.Health <= 0 or s.hum.Sit then return end
+	s.hoodAt = now + 1.7
+	Combat:FireServer("Hood", cape == "Open")
+	s.char:SetAttribute("Cape", if cape == "Open" then "Closed" else "Open")
+end)
+
 -- H : prendre le grimoire à la ceinture et l'ouvrir ; M : la carte dans la poche. La même touche referme et range
 local THINGS = {
 	Book = { "BookOpen", "BookRead", "BookClose", ui = Grimoire, t = Cfg.Book },
@@ -383,6 +394,15 @@ local function onChar(char)
 	Parkour.spawn(s)
 	char:GetAttributeChangedSignal("Disarmed"):Connect(function()
 		s.armed = not char:GetAttribute("Disarmed")
+	end)
+	s.cape = char:GetAttribute("Cape")
+	char:GetAttributeChangedSignal("Cape"):Connect(function()
+		local cape = char:GetAttribute("Cape")
+		if me == s and s.cape and cape and cape ~= s.cape and not s.move and not s.book and hum.Health > 0 then
+			s.combat, s.ready = 0, os.clock() + (if cape == "Closed" then 1.75 else 1.65)
+			s.tr[if cape == "Closed" then "HoodUp" else "HoodDown"]:Play(0.1)
+		end
+		s.cape = cape
 	end)
 	char:GetAttributeChangedSignal("Shield"):Connect(function()
 		if me == s and not char:GetAttribute("Shield") then unshield() end
@@ -494,7 +514,7 @@ FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f, g, h)
 			shake = 1.4
 		end
 	elseif what == "Charge" then
-		if not (me and a == me.char) then Spell.charge(a, b) end
+		if not (me and a == me.char) then Spell.charge(a, b, c) end
 	elseif what == "Shot" then
 		if not (me and e == me.char) then
 			Spell.shot(a, b, c, d, nil, e, false, false, f)

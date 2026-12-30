@@ -115,7 +115,7 @@ function Hud.start(who)
 			local poor = m * most < spell.mana
 			s.set(if now < s.lit then "frame_on" elseif wait > 0.05 then "frame_cool" elseif poor then "frame_dim" else "frame")
 			s.shade.Size = UDim2.new(1, -12, (1 - 12 / SLOT) * wait / spell.cooldown, 0)
-			s.name.Text = if wait > 0.05 then tostring(math.ceil(wait)) elseif #spell.name > 9 then spell.name:sub(1, #spell.name // 2) .. "-\n" .. spell.name:sub(#spell.name // 2 + 1) else spell.name -- un nom long passe sur deux lignes
+			s.name.Text = if wait > 0.05 then tostring(math.ceil(wait)) elseif spell.name:find(" ") then spell.name:gsub(" ", "\n") elseif #spell.name > 9 then spell.name:sub(1, #spell.name // 2) .. "-\n" .. spell.name:sub(#spell.name // 2 + 1) else spell.name -- un nom long passe sur deux lignes
 			s.cap.MaxTextSize = if wait > 0.05 then 26 else 15 -- un nom long rétrécit pour rester dans sa case
 			s.name.TextTransparency = if wait <= 0.05 and poor then 0.5 else 0
 		end

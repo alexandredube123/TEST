@@ -14,6 +14,7 @@ local shots = {}
 local serial = 0
 local push -- un joueur pousse pendant un clash (plus bas)
 local cutClash -- arrête un clash sans gagnant (plus bas)
+local corpses = {} -- [personnage] = sa racine : les morts restés entiers, qu'un Delere peut encore effacer
 
 local function giveWand(char, name)
 	local old = char:FindFirstChild("Wand")
@@ -82,7 +83,7 @@ local function spend(s, n) -- n > 0 : il s'enfonce ; n < 0 : il se calme
 end
 
 local release -- lâche la victime de Crucio, ou baisse le bouclier (plus bas)
-local function register(char, player)
+local function register(char, player, bare) -- bare : un moldu, sans baguette
 	local hum = char:WaitForChild("Humanoid", 10)
 	local root = char:WaitForChild("HumanoidRootPart", 10)
 	if not (hum and root and char:WaitForChild("Right Arm", 10)) then
@@ -93,10 +94,10 @@ local function register(char, player)
 		char = char, hum = hum, root = root, player = player,
 		mana = MANA.max, combo = 0, lastAtk = 0, busy = 0, spent = 0,
 		max = MANA.max, regen = MANA.regen, power = 1, window = 0, -- changés par la famille
-		armed = player == nil, stun = 0, daze = 0, ready = {}, parryUntil = 0, parryAt = 0, side = 1, dodgeUntil = 0, dodgeAt = 0,
+		armed = player == nil and not bare, stun = 0, daze = 0, ready = {}, parryUntil = 0, parryAt = 0, side = 1, dodgeUntil = 0, dodgeAt = 0,
 	}
 	states[char] = s
-	giveWand(char, char:GetAttribute("WandName") or player and player:GetAttribute("Wand") or Cfg.DefaultWand)
+	if not bare then giveWand(char, char:GetAttribute("WandName") or player and player:GetAttribute("Wand") or Cfg.DefaultWand) end
 	lineage(s)
 	char:SetAttribute("Mana", s.max)
 	if player then
@@ -292,6 +293,41 @@ end
 local function shielded(s, p) return s.shield ~= nil and p.dir:Dot(s.root.CFrame.LookVector) < 0.25 end
 
 local together -- deux sorts lancés en même temps (plus bas)
+
+---------------------------------------------------------------- les deux sorts qui tuent
+-- kind : « Slain », il tombe mort et reste là ; « Dust », il s'efface en poussière. Le geste et la poussière sont faits chez les joueurs, d'après l'attribut Slain
+local ground = RaycastParams.new()
+ground.FilterType = Enum.RaycastFilterType.Exclude
+local function vanish(char) -- plus rien à voir : la poussière est partie
+	task.delay(3.4, function()
+		for _, x in char:GetDescendants() do
+			if x:IsA("BasePart") or x:IsA("Decal") then x.Transparency = 1 end
+		end
+	end)
+end
+local function slay(s, kind, dir)
+	local char, root = s.char, s.root
+	if s.clash then cutClash(s.clash) end
+	release(s)
+	if s.by then release(s.by) end
+	s.bleed, s.pending = nil, nil
+	for _, a in { "Broom", "Sit", "Smoke", "Lumos", "Bleed" } do char:SetAttribute(a, nil) end
+	s.hum.BreakJointsOnDeath = false
+	char:SetAttribute("Slain", kind)
+	-- il fait face au sort, les pieds au sol, et ne bouge plus de là
+	ground.FilterDescendantsInstances = CollectionService:GetTagged("Fighter")
+	local r = workspace:Raycast(root.Position, Vector3.new(0, -60, 0), ground)
+	local at = if r then Vector3.new(root.Position.X, r.Position.Y + 3, root.Position.Z) else root.Position
+	local flat = -dir * Vector3.new(1, 0, 1)
+	root.Anchored = true
+	root.CFrame = if flat.Magnitude > 0.05 then CFrame.lookAlong(at, flat.Unit) else root.CFrame.Rotation + at
+	for _, p in char:GetDescendants() do
+		if p:IsA("BasePart") then p.CanCollide, p.CanQuery, p.CanTouch = false, false, false end
+	end
+	s.hum.Health = 0
+	if kind == "Dust" then vanish(char) else corpses[char] = root end
+	char.Destroying:Once(function() corpses[char] = nil end)
+end
 local function hitBody(i, p, s, pos, normal, now)
 	if shielded(s, p) then return absorb(i, p, s, pos, now) end
 	if together(i, p, s, pos, now) then return end
@@ -299,6 +335,10 @@ local function hitBody(i, p, s, pos, normal, now)
 		return deflect(p, s, pos, now)
 	end
 	local m = Cfg.M1[p.idx]
+	if m.kill then
+		finish(i, p, pos, normal, "Heavy", s.char)
+		return slay(s, m.kill, p.dir)
+	end
 	local hurt = p.dmg
 	if m.punish and now < s.daze then hurt *= m.punish end -- cible déjà sonnée : le critique fait plus mal
 	stun(s, if m.disarm and s.armed then "Disarmed" else m.stun or "Hit", now)
@@ -327,7 +367,7 @@ local function fire(s, idx, origin, dir, id, n, loose) -- loose : sort dévié, 
 	params.FilterDescendantsInstances = { s.char }
 	local p = {
 		id = id, idx = idx, owner = s, dir = dir, pos = origin, born = os.clock(),
-		speed = m.speed, dmg = m.dmg * s.power, radius = m.radius, params = params, life = m.life or Cfg.Life, n = n, began = s.pendingT,
+		speed = m.speed, dmg = (m.dmg or 0) * s.power, radius = m.radius, params = params, life = m.life or Cfg.Life, n = n, began = s.pendingT,
 	}
 	table.insert(shots, p)
 	FX:FireAllClients("Shot", id, idx, origin, dir, s.char, n)
@@ -358,7 +398,7 @@ local function begin(s, now, spell)
 	local pace = if quick and now < (s.riposte or 0) + 0.1 then quick else 1
 	s.riposte = nil
 	s.lastAtk, s.busy = now, now + Cfg.M1[idx].len / pace
-	if quick then FX:FireAllClients("Charge", s.char, Cfg.M1[idx].cast / pace) end
+	if quick or Cfg.M1[idx].kill then FX:FireAllClients("Charge", s.char, Cfg.M1[idx].cast / pace, Cfg.M1[idx].color) end
 	s.mana -= cost
 	s.spent = now
 	s.pending, s.pendingT = { idx = idx, t = now, n = 1 }, now
@@ -383,6 +423,7 @@ local function endClash(c, winner, now)
 	FX:FireAllClients("ClashEnd", c.id, winner and winner.char, loser and loser.char)
 	if not loser or not loser.root.Parent or loser.hum.Health <= 0 then return end
 	local m = Cfg.M1[(if winner == c.a then c.p else c.q).idx]
+	if m.kill then return slay(loser, m.kill, (loser.root.Position - winner.root.Position).Unit) end
 	stun(loser, "Heavy", now)
 	loser.hum:TakeDamage((c.p.dmg + c.q.dmg) * CL.power)
 	local away = ((loser.root.Position - winner.root.Position) * Vector3.new(1, 0, 1)).Unit
@@ -468,7 +509,7 @@ function together(i, p, s, pos, now)
 	if not Cfg.Later.Clash or type(p.idx) ~= "string" or not q or type(q.idx) ~= "string" or p.parried or math.abs((p.began or 0) - q.t) > CL.together then return false end
 	if s.clash or o.clash or states[o.char] ~= o or o.stun > now or s.stun > now or now < s.dodgeUntil or p.dir:Dot(s.root.CFrame.LookVector) > -0.4 or (o.root.Position - s.root.Position).Magnitude < CL.near then return false end
 	finish(i, p, pos, -p.dir, "Fade")
-	startClash(p, { idx = q.idx, owner = s, dmg = Cfg.M1[q.idx].dmg * s.power }, now)
+	startClash(p, { idx = q.idx, owner = s, dmg = (Cfg.M1[q.idx].dmg or 0) * s.power }, now)
 	return true
 end
 -- deux vrais sorts qui se croisent de face : clash. Déjà dévié ou trop près : ils s'annulent. Les M1 passent toujours
@@ -550,6 +591,13 @@ Combat.OnServerEvent:Connect(function(player, what, a, b, c)
 		else
 			s.char:SetAttribute("Smoke", nil)
 		end
+	elseif what == "Hood" then -- T : relever la capuche et mettre le masque, ou l'inverse
+		local cape = s.char:GetAttribute("Cape")
+		if not cape or s.stun > now or s.busy > now + 0.1 or now - (s.hoodAt or 0) < 1.5 or s.char:GetAttribute("Smoke") or s.char:GetAttribute("Broom") or s.char:GetAttribute("Sit") then return end
+		s.hoodAt = now
+		cape = if a == true then "Closed" else "Open"
+		s.char:SetAttribute("Cape", cape)
+		player:SetAttribute("Cape", cape)
 	elseif what == "Broom" then
 		if a == true then
 			if s.stun > now or s.hold or s.shield or now - (s.broomAt or 0) < Cfg.Broom.cooldown - 0.3 or s.char:GetAttribute("Sit") or s.char:GetAttribute("Smoke") then return end
@@ -627,6 +675,20 @@ RunService.PreSimulation:Connect(function(dt)
 			end
 		end
 		if used then continue end
+		-- un mort sur son passage : Delere l'efface aussi
+		if Cfg.M1[p.idx].kill == "Dust" then
+			for char, root in corpses do
+				local ab, c = b - a, root.Position - Vector3.new(0, 2.2, 0)
+				local near = a + ab * math.clamp((c - a):Dot(ab) / ab:Dot(ab), 0, 1)
+				if (near - c).Magnitude > 3 then continue end
+				used, corpses[char] = true, nil
+				char:SetAttribute("Slain", "Dust")
+				vanish(char)
+				finish(i, p, near, -p.dir, "Heavy", char)
+				break
+			end
+			if used then continue end
+		end
 		-- 1 bis) lame large : elle touche tout corps assez près de son fil
 		local blade = Cfg.M1[p.idx].blade
 		if blade then
@@ -746,7 +808,7 @@ local function dummy(model)
 	local alive = true
 	s.hum.Died:Once(function()
 		alive = false
-		task.wait(3)
+		task.wait(if model:GetAttribute("Slain") then Cfg.Corpse else 3)
 		model:Destroy()
 		template.Parent = workspace.Dummies
 		dummy(template)
@@ -817,3 +879,11 @@ local function dummy(model)
 	end
 end
 for _, m in workspace:WaitForChild("Dummies"):GetChildren() do task.spawn(dummy, m) end
+
+-- les passants (script Passants) : ils reçoivent les sorts, sans rien savoir faire. Leur réaction est là-bas
+local function muggle(char)
+	local s = register(char, nil, true)
+	if s then s.react = function(kind) char:SetAttribute("React", kind) char:SetAttribute("Reacted", os.clock()) end end
+end
+CollectionService:GetInstanceAddedSignal("Muggle"):Connect(muggle)
+for _, c in CollectionService:GetTagged("Muggle") do task.spawn(muggle, c) end

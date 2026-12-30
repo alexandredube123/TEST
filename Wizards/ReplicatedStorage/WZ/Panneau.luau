@@ -1,4 +1,4 @@
--- Panneau d'essai (U), seulement pour ceux que le serveur a reconnus : santé mentale et cape.
+-- Panneau d'essai (U), seulement pour ceux que le serveur a reconnus : santé mentale, cape et tenue.
 local UIS = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local WZ = script.Parent
@@ -6,7 +6,7 @@ local Art = require(WZ:WaitForChild("Art"))
 local Remote = WZ:WaitForChild("Admin")
 local player = Players.LocalPlayer
 local FONT = Font.fromEnum(Enum.Font.SpecialElite)
-local W, H = 384, 316
+local W, H = 384, 420
 local Panneau = {}
 
 local function new(class, props, parent)
@@ -73,6 +73,13 @@ local function build(ctx)
 		b.Activated:Connect(function() send(v) end)
 	end
 	text("Cape", 32, 176, 160, 28, 24)
+	text("Outfit", 32, 280, 160, 28, 24)
+	local suits = {}
+	for i, n in { "Own", "Hexer" } do
+		local b, skin = button(n, 32 + (i - 1) * 163, 320, 156, 46)
+		suits[n] = { b, skin }
+		b.Activated:Connect(function() Remote:FireServer("Uniform", if n == "Own" then nil else n) end)
+	end
 	local set = {}
 	for i, n in { "None", "Open", "Closed" } do
 		local b, skin = button(n, 32 + (i - 1) * 109, 216, 102, 46)
@@ -86,7 +93,13 @@ local function build(ctx)
 			x[1]:SetAttribute("Off", on or nil)
 			x[2](if on then "frame_on" else "frame")
 		end
+		for n, x in suits do
+			local on = n == (player:GetAttribute("Uniform") or "Own")
+			x[1]:SetAttribute("Off", on or nil)
+			x[2](if on then "frame_on" else "frame")
+		end
 	end
+	player:GetAttributeChangedSignal("Uniform"):Connect(sync)
 	player:GetAttributeChangedSignal("Sanity"):Connect(sync)
 	player:GetAttributeChangedSignal("Cape"):Connect(sync)
 	local function fit() scale.Scale = math.clamp(workspace.CurrentCamera.ViewportSize.Y / 1080, 0.6, 1.5) end

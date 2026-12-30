@@ -13,7 +13,7 @@ local HAND = Font.fromEnum(Enum.Font.IndieFlower)
 HAND.Weight = Enum.FontWeight.Bold
 local SHEET = "rbxassetid://70901476977622" -- les cinq livres ouverts (un par section) et la feuille qui tourne
 local BW, BH, U = 354, 222, 3.6 -- le livre en pixels de dessin, et ce que vaut un pixel dans la mise en page
-local W, H, PAGES = 1274, 799, 6
+local W, H, PAGES = 1274, 799, 7
 local LEFT, RIGHT, TOP, WIDE = 126, 682, 78, 400 -- marges tracées sur les pages
 
 local function new(class, props, parent)
@@ -137,13 +137,13 @@ local function spells()
 	for i = 1, PAGES do
 		local name = Cfg.Slots[i]
 		local spell = name and Cfg.Spells[name]
-		local y = TOP + 78 + (i - 1) * 74
+		local y = TOP + 74 + (i - 1) * 68
 		local b = new("TextButton", { Name = "Row" .. i, Position = UDim2.fromOffset(LEFT, y), Size = UDim2.fromOffset(WIDE, 64), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Selectable = spell ~= nil }, page)
 		write(b, i .. ".", 4, 9, 38, { TextColor3 = if spell then PENCIL else FAINT })
 		local t = write(b, if spell then spell.name else "blank page", 48, 9, 38, { TextColor3 = if spell then PENCIL else FAINT })
-		if i < PAGES then line(b, 0, 66, WIDE, Color3.fromRGB(214, 200, 174)) end
+		if i < PAGES then line(b, 0, 63, WIDE, Color3.fromRGB(214, 200, 174)) end
 		if spell then
-			local mark = line(b, 48, 52, t.TextBounds.X / scale.Scale, PENCIL)
+			local mark = line(b, 48, 50, t.TextBounds.X / scale.Scale, PENCIL)
 			mark.Visible = chosen == i
 			b.MouseEnter:Connect(function() mark.Visible = true end)
 			b.MouseLeave:Connect(function() mark.Visible = chosen == i end)
@@ -159,6 +159,7 @@ local function spells()
 	title(page, RIGHT, spell.name)
 	write(page, spell.text or "", RIGHT, TOP + 78, 33, { Size = UDim2.fromOffset(WIDE, 160), TextWrapped = true })
 	local rows = { { "Key", tostring(chosen) }, { "Mana", tostring(spell.mana) }, { "Cooldown", spell.cooldown .. " s" }, }
+	if spell.kill then table.insert(rows, { "Damage", "Death" }) end
 	if spell.dmg then table.insert(rows, { "Damage", tostring(spell.dmg) }) end
 	if spell.disarm then table.insert(rows, { "Disarm", spell.disarm .. " s" }) end
 	for i, r in rows do
