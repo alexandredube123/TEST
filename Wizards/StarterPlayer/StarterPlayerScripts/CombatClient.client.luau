@@ -61,7 +61,7 @@ end
 local function setSpeed()
 	if not me then return end
 	local now, w = os.clock(), Cfg.Walk
-	me.base = if me.agony or me.clash then 0 elseif me.channel or now < me.stun then w.stun elseif now < me.parrying or me.shield then w.parry elseif now < me.busy then w.attack elseif me.sprint and not me.book then w.sprint else w.base
+	me.base = if me.down then Cfg.Down.crawl elseif me.agony or me.clash or me.lift or now < (me.rising or 0) then 0 elseif me.channel or now < me.stun then w.stun elseif now < me.parrying or me.shield then w.parry elseif now < me.busy then w.attack elseif me.sprint and not me.book then w.sprint else w.base
 end
 
 -- attaque, sort, parade ou esquive : stance de combat pendant quelques secondes, puis retour au repos
@@ -423,6 +423,10 @@ local function onChar(char)
 	char:GetAttributeChangedSignal("Agony"):Connect(function()
 		local on = char:GetAttribute("Agony") == true
 		s.agony = on or nil
+		if s.down then
+			s.tr.Agony:Stop(0.1)
+			return Spell.feel(nil)
+		end
 		hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, not on)
 		if on then
 			s.stun, s.busy, s.queued = math.huge, 0, false
@@ -439,7 +443,41 @@ local function onChar(char)
 	end)
 	Duel.stop()
 	Spell.feel(nil)
+	-- à terre : il ne peut que ramper. Relevé, il reprend ses commandes à la fin du geste
+	char:GetAttributeChangedSignal("Down"):Connect(function()
+		local D, now = Cfg.Down, os.clock()
+		if char:GetAttribute("Down") then
+			s.down, s.rising = true, nil
+			unshield()
+			s.stun, s.busy, s.parrying, s.queued, s.sprint, s.face, s.held, s.channel = math.huge, 0, 0, false, false, 0, nil, nil
+			s.last += 1e-4
+			s.combat = 0
+			for _, t in { s.cur or false, s.react or false, s.parry or false, s.tr.Agony } do if t then t:Stop(0.1) end end
+			hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+			Spell.feel(nil)
+			shake = 1.6
+		elseif s.down then
+			s.down, s.rising = nil, now + D.rise
+			s.stun, s.daze = now + D.rise, now + D.rise
+			task.delay(D.rise + 0.02, function()
+				if s.down then return end
+				hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+				if me == s then setSpeed() end
+			end)
+		end
+		if me == s then setSpeed() end
+	end)
+	char:GetAttributeChangedSignal("Lifting"):Connect(function()
+		if char:GetAttribute("Lifting") then return end
+		s.lift = nil
+		if s.busy == math.huge then s.busy = os.clock() + 0.1 end
+		if me == s then
+			setSpeed()
+			task.delay(0.12, function() if me == s then setSpeed() end end)
+		end
+	end)
 	char:GetAttributeChangedSignal("Stun"):Connect(function()
+		if s.down then return end
 		local kind = char:GetAttribute("StunKind")
 		local S = Cfg.Stun[kind] or Cfg.Stun.Hit
 		local t = S.freeze
@@ -465,6 +503,38 @@ local function onChar(char)
 		end)
 	end)
 end
+-- le plus proche à terre, à portée de main
+local function fallen()
+	local best, far = nil, Cfg.Down.reach
+	for _, c in game:GetService("CollectionService"):GetTagged("Fighter") do
+		local r = c ~= me.char and c:GetAttribute("Down") and c:FindFirstChild("HumanoidRootPart")
+		local gap = r and (r.Position - me.root.Position).Magnitude
+		if gap and gap < far then best, far = c, gap end
+	end
+	return best
+end
+local function canLift(s)
+	local now = os.clock()
+	if s ~= me or s.down or s.lift or s.move or s.book or s.clash or now < s.ready or now < s.busy or now < s.stun or now < s.parrying or s.hum.Health <= 0 or s.hum.Sit then return nil end
+	return fallen()
+end
+-- B, à côté de quelqu'un à terre : on l'aide à se relever
+function Parkour.lift(s)
+	local who = canLift(s)
+	if not who then return false end
+	s.lift, s.busy, s.queued, s.combat = who, math.huge, false, 0
+	s.last += 1e-4
+	setSpeed()
+	Combat:FireServer("Lift", who)
+	task.delay(0.6, function() -- le serveur a refusé
+		if s.lift == who and not s.char:GetAttribute("Lifting") then
+			s.lift, s.busy = nil, 0
+			if me == s then setSpeed() end
+		end
+	end)
+	return true
+end
+
 player.CharacterAdded:Connect(onChar)
 if player.Character then task.spawn(onChar, player.Character) end
 
@@ -472,10 +542,11 @@ if player.Character then task.spawn(onChar, player.Character) end
 local function endClash()
 	local s, now = me, os.clock()
 	s.clash, s.channel = nil, nil
+	s.char:SetAttribute("PullLocal", nil)
 	if s.stun == math.huge then s.stun = now end
 	if s.busy == math.huge then s.busy = now + 0.15 end
 	s.face, s.still = 0, now + 0.6 -- il reste face à l'autre le temps de reprendre ses esprits
-	s.hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+	if s.down then s.stun = math.huge else s.hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true) end
 	if s.grapple then s.grapple:Stop(0.12) end
 	Duel.stop()
 	enterCombat()
@@ -484,10 +555,12 @@ local function endClash()
 end
 Duel.flick(function(side)
 	if me and me.clash then Combat:FireServer("Fling", side) end
+end, function(x)
+	if me and me.clash then Combat:FireServer("Pull", x) end
 end)
 FX.OnClientEvent:Connect(function(what, a, b, c, d, e, f, g, h)
 	if what == "ClashFling" then
-		Spell.unclash(a)
+		Spell.snap(a, c)
 		if me and me.clash == a then
 			endClash()
 			shake = 2
@@ -635,7 +708,7 @@ RunService.PreSimulation:Connect(function(dt)
 		end
 	end
 	-- clash : les deux se font face et ne tournent plus, même avec la souris verrouillée
-	local foe = (me.clash or os.clock() < (me.still or 0) and not me.move) and me.foe and me.foe:FindFirstChild("HumanoidRootPart")
+	local foe = if me.lift then me.lift:FindFirstChild("HumanoidRootPart") else (me.clash or os.clock() < (me.still or 0) and not me.move and not me.down) and me.foe and me.foe:FindFirstChild("HumanoidRootPart")
 	if foe then active, easing = false, false end
 	local free = not foe and not active and not easing and (not me.move or me.move == "SlideJump")
 	if free ~= me.free then
@@ -666,7 +739,9 @@ RunService.RenderStepped:Connect(function(dt)
 	if me and me.agony then shake = math.max(shake, 0.5) end
 	if me and me.clash then
 		shake = math.max(shake, 0.28)
-		Duel.step()
+		local x = Duel.step(dt, me.root)
+		me.char:SetAttribute("PullLocal", x)
+		shake = math.max(shake, 0.9 * math.abs(x) ^ 3)
 	end
 	if shake > 0.01 then
 		shake *= math.exp(-14 * dt)
@@ -675,4 +750,4 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 end)
 
-require(WZ:WaitForChild("Hud")).start(function() return me end)
+require(WZ:WaitForChild("Hud")).start(function() return me end, canLift)

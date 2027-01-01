@@ -28,7 +28,7 @@ local function new(class, props, parent)
 end
 
 local Hud = {}
-function Hud.start(who)
+function Hud.start(who, near) -- near : quelqu'un à terre qu'on peut aider
 	local gui = new("ScreenGui", { Name = "CombatHUD", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 2, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, Players.LocalPlayer:WaitForChild("PlayerGui"))
 	-- bords de l'écran : encre noire quand il souffre, brume pâle quand il n'a presque plus de vie
 	local pain = Art.piece("hurt_dark", 1, { Name = "Pain", Size = UDim2.fromScale(1, 1), ResampleMode = Enum.ResamplerMode.Pixelated, ImageTransparency = 1 }, gui)
@@ -84,6 +84,13 @@ function Hud.start(who)
 		marks[i] = f
 	end
 
+	-- quelqu'un à terre tout près : B ; soi-même à terre : le temps qui reste
+	local help = new("Frame", { Name = "Help", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -44), Size = UDim2.fromOffset(200, 26), BackgroundTransparency = 1, Visible = false }, box)
+	local cap = new("TextLabel", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 42, 0.5, 0), Size = UDim2.fromOffset(28, 20), FontFace = FONT, Text = "B", TextSize = 14, TextColor3 = Art.INK, ZIndex = 6 }, help)
+	Art.skin(cap, "tab", 0.36)
+	local line = new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, FontFace = FONT, Text = "", TextSize = 20, TextColor3 = CREAM, TextStrokeTransparency = 0.6, TextXAlignment = Enum.TextXAlignment.Center }, help)
+	local look = 0
+
 	Art.guard(gui)
 	RunService.RenderStepped:Connect(function(dt)
 		local cam = workspace.CurrentCamera
@@ -101,6 +108,14 @@ function Hud.start(who)
 		local m = (me.char:GetAttribute("Mana") or 0) / most
 		mana.now += (m - mana.now) * (1 - math.exp(-14 * dt))
 		mana.fill.Size = UDim2.fromScale(mana.now, 1)
+		local till = me.char:GetAttribute("Down")
+		if till then
+			help.Visible, cap.Visible, line.Position = me.hum.Health > 0, false, UDim2.new()
+			line.Text = "Getting up in " .. math.max(1, math.ceil(till - workspace:GetServerTimeNow()))
+		elseif now > look then
+			look = now + 0.15
+			help.Visible, cap.Visible, line.Position, line.Text = near(me) ~= nil, true, UDim2.fromOffset(18, 0), "Help up"
+		end
 		second = Barre.second()
 		ctrlSkin.ImageColor3 = if second then Color3.new(1, 1, 1) else Color3.fromRGB(150, 146, 140)
 		local ease = Players.LocalPlayer:GetAttribute("NoCooldown") == true

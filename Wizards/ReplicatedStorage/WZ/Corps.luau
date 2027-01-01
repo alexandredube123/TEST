@@ -15,11 +15,12 @@ local PI = math.pi
 -- geste : durée du passage vers lui (secondes). Tout le reste (repos, marche...) est de la locomotion
 local FADE = {
 	M1_1 = 0.07, M1_2 = 0.07, M1_3 = 0.07, M1_4 = 0.09, Critical = 0.1, Clash = 0.1, Clash2 = 0.1, Clash3 = 0.1, ClashFling = 0.05, SitA = 0.34, SitB = 0.34, SitC = 0.34, HoodDown = 0.14, HoodUp = 0.14, CastAvada = 0.1, CastDelere = 0.1, CastSecarer = 0.08, Slain = 0.07, BroomCall = 0.12, BroomRide = 0.16, CastCrucio = 0.08, CrucioHold = 0.12, CastSectum = 0.08, CastProtego = 0.05, ProtegoHold = 0.08, CastLumos = 0.1, Agony = 0.09, Door = 0.1, Parry = 0.07, Parry2 = 0.07, Draw = 0.16, Sheathe = 0.16, CastDisarm = 0.08, BookOpen = 0.12, BookRead = 0.12, BookClose = 0.1, MapOpen = 0.12, MapRead = 0.12, MapClose = 0.1, Hit = 0.05, Hit2 = 0.05, Parried = 0.06,
+	Knockdown = 0.12, Crawl = 0.3, GetUp = 0.2, Revive = 0.16,
 	Slide = 0.13, SlideJump = 0.11, Vault = 0.13, Mantle = 0.12, WallUp = 0.07, Climb = 0.15, WallRunLeft = 0.16, WallRunRight = 0.16,
 	SmokeIn = 0.08, SmokeOut = 0.05, DodgeL = 0.08, DodgeR = 0.08, DodgeB = 0.08, DodgeF = 0.08, Roll = 0.12, RollB = 0.12, RollL = 0.12, RollR = 0.12,
 }
-local PLANTED = { Slain = true, Agony = true, Clash = true, Clash2 = true, Clash3 = true, ClashFling = true, SitA = true, SitB = true, SitC = true, BroomCall = true, BroomRide = true, Slide = true, SlideJump = true, Vault = true, Mantle = true, WallUp = true, Climb = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, SmokeOut = true, DodgeL = true, DodgeR = true, DodgeB = true, DodgeF = true, Roll = true, RollB = true, RollL = true, RollR = true } -- les jambes viennent du clip
-local FREE_LEGS = { Slain = true, BroomRide = true, WallUp = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, Roll = true, RollB = true, RollL = true, RollR = true } -- acrobaties : elles suivent le torse exactement
+local PLANTED = { Slain = true, Knockdown = true, Crawl = true, GetUp = true, Revive = true, Agony = true, Clash = true, Clash2 = true, Clash3 = true, ClashFling = true, SitA = true, SitB = true, SitC = true, BroomCall = true, BroomRide = true, Slide = true, SlideJump = true, Vault = true, Mantle = true, WallUp = true, Climb = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, SmokeOut = true, DodgeL = true, DodgeR = true, DodgeB = true, DodgeF = true, Roll = true, RollB = true, RollL = true, RollR = true } -- les jambes viennent du clip
+local FREE_LEGS = { Slain = true, Knockdown = true, Crawl = true, GetUp = true, BroomRide = true, WallUp = true, WallRunLeft = true, WallRunRight = true, SmokeIn = true, Roll = true, RollB = true, RollL = true, RollR = true } -- acrobaties : elles suivent le torse exactement
 local ARM_LAG = { Vault = 0.08, SlideJump = 0.1, WallRunLeft = 0.1, WallRunRight = 0.1, Slide = 0.08 }
 -- en mouvement, seul ce bras fait le geste : le reste continue de marcher ou de courir
 local WAND_ARM = { ["Right Arm"] = true, Katana = true }
@@ -40,6 +41,7 @@ local NOISE = {
 	BookOpen = { { 0.2, "BookTake", true }, { 0.66, "BookOpen", true } }, BookClose = { { 0.04, "BookClose", true }, { 0.46, "BookTake", true } },
 	MapOpen = { { 0.28, "BookTake", true }, { 0.7, "Page", true }, { 1.08, "Page", true }, { 1.52, "Draw", true }, { 1.9, "MapTap", true } }, MapClose = { { 0.08, "Page", true }, { 0.6, "BookTake", true } },
 	SmokeIn = { { 0, "SmokeIn", true } },
+	Knockdown = { { 0.5, "Land" } }, Revive = { { 0.3, "Sheathe", true } },
 	DodgeL = { { 0, "Dodge", true } }, DodgeR = { { 0, "Dodge", true } }, DodgeF = { { 0, "Dodge", true } }, DodgeB = { { 0, "Dodge", true } },
 	Roll = { { 0, "Roll", true } }, RollB = { { 0, "Roll", true } }, RollL = { { 0, "Roll", true } }, RollR = { { 0, "Roll", true } },
 }
@@ -316,6 +318,22 @@ local function step(rig, dt)
 		rig.slain = if slain == "Dust" and (rig.slain or 0) < 0.12 then math.min((rig.slain or 0) + dt, 0.1) else (rig.slain or 0) + dt
 		action = { name = "Slain", time = math.min(rig.slain, Clips.Get("Slain").Length), serial = 1e9 }
 	end
+	-- à terre : il tombe, rampe, puis se relève (gestes de Kagura, joués d'après l'attribut Down). Lifting : il aide quelqu'un
+	if slain then
+		rig.fell, rig.up, rig.lift = nil, nil, nil
+	elseif rig.char:GetAttribute("Down") then
+		rig.fell, rig.up, rig.lift = (rig.fell or if rig.clock < 0.3 then 2 else 0) + dt, nil, nil
+		local lying = rig.fell > Clips.Get("Knockdown").Length
+		action = { name = if lying then "Crawl" else "Knockdown", time = rig.fell, serial = if lying then 1e8 + 1 else 1e8 }
+	else
+		if rig.fell then rig.fell, rig.up = nil, 0 end
+		if rig.up then
+			rig.up += dt
+			if rig.up < Clips.Get("GetUp").Length then action = { name = "GetUp", time = rig.up, serial = 1e8 + 2 } else rig.up = nil end
+		end
+		rig.lift = if rig.char:GetAttribute("Lifting") and not rig.up then (rig.lift or 0) + dt else nil
+		if rig.lift then action = { name = "Revive", time = rig.lift, serial = 1e8 + 3 } end
+	end
 	local stance = rig.stance
 	for name in STANCES do
 		if rig.tracks[name] and (not rig.tracks[stance] or rig.tracks[name].serial > rig.tracks[stance].serial) then stance = name end
@@ -430,10 +448,16 @@ local function step(rig, dt)
 	local sprint = Clips.Get(if stance == "IdleFree" then "SprintFree" else "Sprint")
 	local jump, fall = Clips.Get(rig.leap or "Jump"), Clips.Get("Fall")
 	local doing = action and Clips.Get(current)
+	local creep = current == "Crawl" and Clips.Get("Downed")
+	if creep then
+		rig.creep = ((rig.creep or 0) + dt * rig.speed / 3.6) % 1
+		rig.creepW = approach(rig.creepW or 0, if speed > 0.6 then 1 else 0, 6, dt)
+	end
 	local pose = {}
 	for _, joint in JOINTS do
 		if not motors[joint] then continue end
 		local frame = doing and sample(doing, joint, if doing.Loop then action.time % doing.Length else action.time)
+		if creep and frame then frame = mix(sample(creep, joint, rig.clock % creep.Length), sample(doing, joint, rig.creep * doing.Length), rig.creepW) end
 		local arm = ONE_ARM[current]
 		local keep = if frame and arm and not arm[joint] then (if current == "Door" then 1 else math.max(rig.move, rig.air)) else 0
 		if not frame or keep > 0 then
@@ -463,6 +487,11 @@ local function step(rig, dt)
 		tilt += 0.6 * math.sin(rig.clock * 31)
 		pitch += 0.8 * math.sin(rig.clock * 23)
 	end
+	-- clash : le corps tire avec les fils
+	local pull = if rig.char:GetAttribute("Clash") then rig.char:GetAttribute("PullLocal") or rig.char:GetAttribute("Pull") or 0 else 0
+	rig.pull, rig.pullV = glide(rig.pull or 0, rig.pullV or 0, pull, 0.12, dt)
+	tilt -= 7 * rig.pull
+	yaw -= math.rad(20) * rig.pull
 	tilt += 15 * rig.steer
 	yaw += math.rad(12) * rig.steer
 	-- en vol : le balai pique, se cabre et se couche dans les virages ; le corps suit d'un bloc
@@ -484,10 +513,10 @@ local function step(rig, dt)
 
 	-- inertie des bras : ils traînent au départ, dépassent un peu à l'arrêt, flottent dans les sauts
 	rig.drift = approach(rig.drift, velocity, 6.5, dt)
-	local pull = clampLength(velocity - rig.drift, 22)
+	local heave = clampLength(velocity - rig.drift, 22)
 	for _ = 1, steps do
 		local h = dt / steps
-		rig.lagV += ((pull - rig.lag) * 120 - rig.lagV * 14) * h
+		rig.lagV += ((heave - rig.lag) * 120 - rig.lagV * 14) * h
 		rig.lag += rig.lagV * h
 	end
 	rig.lagW = approach(rig.lagW, if action then ARM_LAG[current] or 0 elseif stance == "Combat" then 0.02 else 0.12, 14, dt) -- en stance, les bras restent fermes

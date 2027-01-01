@@ -16,6 +16,7 @@ local push -- un joueur pousse pendant un clash (plus bas)
 local cutClash -- arrête un clash sans gagnant (plus bas)
 local corpses = {} -- [personnage] = sa racine : les morts encore là, que Delere peut effacer et que Secarer peut trancher
 local slay -- laisse un mort par terre (plus bas)
+local hurt -- enlève de la vie ; à zéro il tombe à terre, il ne meurt pas (plus bas)
 -- réglage du panneau d'essai : ni délai ni mana pour les sorts
 local function loose(s) return s.player ~= nil and s.player:GetAttribute("NoCooldown") == true end
 
@@ -130,7 +131,7 @@ end
 
 -- side : 1 = chasse le sort à droite, -1 = à gauche
 local function parry(s, side, now)
-	if not s.armed or s.clash or s.char:GetAttribute("Smoke") or s.stun > now or s.pending and now - s.pending.t < 1 or now - s.parryAt < G.cooldown - 0.12 then return false end
+	if not s.armed or s.clash or s.down or s.lift or s.char:GetAttribute("Smoke") or s.stun > now or s.pending and now - s.pending.t < 1 or now - s.parryAt < G.cooldown - 0.12 then return false end
 	local ping = s.player and math.min(s.player:GetNetworkPing(), 0.15) or 0
 	release(s)
 	s.parryAt, s.parryUntil, s.side, s.busy = now, now + G.window + s.window + ping, side, 0
@@ -140,6 +141,7 @@ end
 -- kind : "Hit" (touché) ou "Parried" (son sort a été paré)
 local function stun(s, kind, now)
 	if s.clash then cutClash(s.clash) end
+	if s.down then return end
 	local t = Cfg.Stun[kind]
 	s.stun, s.daze = math.max(s.stun, now + t.freeze), math.max(s.daze, now + t.daze)
 	s.pending, s.parryUntil = nil, 0
@@ -245,7 +247,7 @@ local function stepHold(s, now, dt)
 	if over then return release(s) end
 	if now > h.tick then
 		h.tick += m.tick
-		v.hum:TakeDamage(m.dmg * s.power)
+		hurt(v, m.dmg * s.power)
 	end
 end
 
@@ -265,7 +267,7 @@ local function stepWound(s, now, dt)
 	if far > 2.5 * dt then b.quiet = now end
 	local d = math.min((far * b.m.step + b.m.still * dt) * b.level / 2, b.left)
 	b.left -= d
-	s.hum:TakeDamage(d)
+	hurt(s, d)
 	if b.left <= 0 or now > b.till or now - b.quiet > b.m.close then
 		s.bleed = nil
 		s.char:SetAttribute("Bleed", nil)
@@ -304,6 +306,51 @@ local function shielded(s, p) return s.shield ~= nil and p.dir:Dot(s.root.CFrame
 
 local together -- deux sorts lancés en même temps (plus bas)
 
+---------------------------------------------------------------- à terre : il rampe, puis se relève tout seul, ou quelqu'un l'aide (B). D'après le système de Kagura
+local DOWN = Cfg.Down
+local function down(s, now)
+	if s.clash then cutClash(s.clash) end
+	release(s)
+	if s.by then release(s.by) end
+	s.down = { till = now + DOWN.time }
+	s.bleed, s.pending, s.parryUntil, s.keep = nil, nil, 0, false
+	s.stun, s.dodgeUntil = math.huge, math.huge -- plus aucune action ; les sorts normaux passent au-dessus de lui
+	s.hum.Health = 1
+	for _, a in { "Broom", "Sit", "Smoke", "Lumos", "Bleed", "Agony" } do s.char:SetAttribute(a, nil) end
+	s.char:SetAttribute("Down", workspace:GetServerTimeNow() + DOWN.time)
+	if s.react then s.react("Down") end
+end
+local function rise(s, helped, now)
+	s.down = nil
+	s.stun, s.daze, s.dodgeUntil = now + DOWN.rise, now + DOWN.rise, now + DOWN.rise + 0.5 -- le temps de se remettre debout
+	s.hum.Health = s.hum.MaxHealth * (if helped then DOWN.helped else DOWN.health)
+	s.char:SetAttribute("Down", nil)
+	if s.react then s.react(nil) end
+end
+function hurt(s, d)
+	if s.down or s.hum.Health <= 0 or s.char:FindFirstChildOfClass("ForceField") then return end
+	if s.hum.Health - d < 0.5 then down(s, os.clock()) else s.hum:TakeDamage(d) end
+end
+-- il aide quelqu'un à se relever
+local function help(s, t, now)
+	if not t or t == s or not t.down or s.lift or s.hold or s.shield or s.stun > now or s.busy > now + 0.1 or s.char:GetAttribute("Smoke") or s.char:GetAttribute("Broom") or s.char:GetAttribute("Sit") then return end
+	if (t.root.Position - s.root.Position).Magnitude > DOWN.reach + 2 then return end
+	s.lift, s.busy, s.pending = { t = t, at = now }, now + DOWN.lift, nil
+	t.down.till = math.max(t.down.till, now + DOWN.lift + 0.3)
+	s.char:SetAttribute("Lifting", true)
+end
+local function stepLift(s, now)
+	local l = s.lift
+	local t = l.t
+	if now - l.at > DOWN.lift or s.stun > now or s.down or not l.done and (not t.down or states[t.char] ~= t or (t.root.Position - s.root.Position).Magnitude > DOWN.reach + 4) then
+		s.lift = nil
+		s.char:SetAttribute("Lifting", nil)
+	elseif not l.done and now - l.at > DOWN.liftAt then
+		l.done = true
+		rise(t, true, now)
+	end
+end
+
 ---------------------------------------------------------------- les morts
 -- kind : « Slain », il tombe mort et reste là ; « Dust », il s'efface en poussière ; « Cut », il est tranché. La chute, la poussière et les morceaux sont faits chez les joueurs, d'après l'attribut Slain
 local function vanish(char) -- plus rien à voir : la poussière est partie
@@ -339,6 +386,8 @@ function slay(s, kind, dir, at, up)
 	release(s)
 	if s.by then release(s.by) end
 	s.bleed, s.pending = nil, nil
+	if s.down and kind == "Cut" then up = Vector3.zero end -- déjà par terre : la lame tombe en travers du corps
+	s.down = nil
 	for _, a in { "Broom", "Sit", "Smoke", "Lumos", "Bleed" } do char:SetAttribute(a, nil) end
 	s.hum.BreakJointsOnDeath = false
 	-- son élan, le sens du coup, et l'endroit où il était : les joueurs font tomber le corps à partir de là. Aucune animation
@@ -350,6 +399,8 @@ function slay(s, kind, dir, at, up)
 	for _, p in char:GetDescendants() do
 		if p:IsA("BasePart") then p.CanCollide, p.CanQuery, p.CanTouch, p.CollisionGroup = false, false, false, "Dead" end
 	end
+	char:SetAttribute("Down", nil)
+	char:SetAttribute("Lifting", nil)
 	char:SetAttribute("Slain", kind) -- en dernier : tout le reste est déjà connu des joueurs
 	s.hum.Health = 0
 	if kind == "Dust" then vanish(char) else corpses[char] = root end
@@ -367,13 +418,13 @@ local function hitBody(i, p, s, pos, normal, now)
 		finish(i, p, if m.kill == "Cut" then p.touch or pos else pos, normal, if m.kill == "Cut" then "Cleave" else "Heavy", s.char)
 		return slay(s, m.kill, p.dir, p.touch, p.edge)
 	end
-	local hurt = p.dmg
-	if m.punish and now < s.daze then hurt *= m.punish end -- cible déjà sonnée : le critique fait plus mal
+	local pain = p.dmg
+	if m.punish and now < s.daze then pain *= m.punish end -- cible déjà sonnée : le critique fait plus mal
 	stun(s, if m.disarm and s.armed then "Disarmed" else m.stun or "Hit", now)
-	s.hum:TakeDamage(hurt)
-	if m.bleed and s.hum.Health > 0 then wound(s, m.bleed, now) end
-	if m.hold and s.hum.Health > 0 and not p.parried then seize(p.owner, s, m, now) end
-	if m.disarm then disarm(s, p.dir, m.disarm) end
+	hurt(s, pain)
+	if m.bleed and not s.down then wound(s, m.bleed, now) end
+	if m.hold and not s.down and not p.parried then seize(p.owner, s, m, now) end
+	if m.disarm and not s.down then disarm(s, p.dir, m.disarm) end
 	local k = Cfg.M1[p.idx].knock
 	if k then
 		local v = (p.dir * Vector3.new(1, 0, 1)) * k + Vector3.new(0, 14, 0)
@@ -412,7 +463,7 @@ end
 
 -- spell : nom d'un sort de Cfg.Spells, ou rien pour un M1
 local function begin(s, now, spell)
-	if not s.armed or s.shield or s.hold or s.clash or s.char:GetAttribute("Smoke") or s.char:GetAttribute("Broom") or s.char:GetAttribute("Sit") or s.stun > now or s.daze > now + 0.05 or now < s.busy - 0.08 then return end
+	if not s.armed or s.shield or s.hold or s.clash or s.down or s.lift or s.char:GetAttribute("Smoke") or s.char:GetAttribute("Broom") or s.char:GetAttribute("Sit") or s.stun > now or s.daze > now + 0.05 or now < s.busy - 0.08 then return end
 	local ease = loose(s)
 	local cost = if ease then 0 elseif spell then Cfg.Spells[spell].mana else MANA.m1
 	if s.mana < cost then return end
@@ -446,7 +497,10 @@ local function endClash(c, winner, now)
 	for _, s in { c.a, c.b } do
 		s.clash = nil
 		s.stun, s.busy, s.daze = now, now + 0.15, now
-		if s.char.Parent then s.char:SetAttribute("Clash", nil) end
+		if s.char.Parent then
+			s.char:SetAttribute("Clash", nil)
+			s.char:SetAttribute("Pull", nil)
+		end
 		if s.react then s.react(nil) end
 	end
 	FX:FireAllClients("ClashEnd", c.id, winner and winner.char, loser and loser.char)
@@ -454,10 +508,10 @@ local function endClash(c, winner, now)
 	local m = Cfg.M1[(if winner == c.a then c.p else c.q).idx]
 	if m.kill then return slay(loser, m.kill, (loser.root.Position - winner.root.Position).Unit) end
 	stun(loser, "Heavy", now)
-	loser.hum:TakeDamage((c.p.dmg + c.q.dmg) * CL.power)
+	hurt(loser, (c.p.dmg + c.q.dmg) * CL.power)
 	local away = ((loser.root.Position - winner.root.Position) * Vector3.new(1, 0, 1)).Unit
-	if m.disarm then disarm(loser, away, m.disarm) end -- le gagnant garde l'effet de son sort
-	if m.bleed and loser.hum.Health > 0 then wound(loser, m.bleed, now) end
+	if m.disarm and not loser.down then disarm(loser, away, m.disarm) end -- le gagnant garde l'effet de son sort
+	if m.bleed and not loser.down then wound(loser, m.bleed, now) end
 	local v = away * 52 + Vector3.new(0, 20, 0)
 	if loser.player then FX:FireClient(loser.player, "Knock", v) else loser.root.AssemblyLinearVelocity = v end
 end
@@ -489,6 +543,7 @@ local function fling(s, side, now)
 	local mid = from:Lerp(to, 0.06 + 0.88 * c.x)
 	local across = s.root.CFrame.RightVector * side * Vector3.new(1, 0, 1)
 	FX:FireAllClients("ClashFling", c.id, s.char, across)
+	for _, x in { a, b } do if x.char.Parent then x.char:SetAttribute("Pull", nil) end end
 	for i, x in { a, b } do
 		x.clash = nil
 		x.busy, x.stun, x.daze = now, 0, 0
@@ -585,9 +640,15 @@ Combat.OnServerEvent:Connect(function(player, what, a, b, c, d, e)
 	if not s then return end
 	local now = os.clock()
 	if s.clash then
-		if what == "Push" then push(s, now) elseif what == "Fling" then fling(s, if a == -1 then -1 else 1, now) end
+		if what == "Push" then push(s, now)
+		elseif what == "Pull" then -- il tire sur les fils : montré à tout le monde
+			if type(a) == "number" and a == a then s.char:SetAttribute("Pull", math.round(math.clamp(a, -1, 1) * 50) / 50) end
+		elseif what == "Fling" then fling(s, if a == -1 then -1 else 1, now) end
 		return
 	end
+	if s.down then return end
+	if what == "Lift" then return help(s, typeof(a) == "Instance" and states[a] or nil, now) end
+	if s.lift and what ~= "Release" then return end
 	if what == "Attack" then
 		begin(s, now)
 	elseif what == "Cast" then
@@ -669,6 +730,10 @@ RunService.PreSimulation:Connect(function(dt)
 		if s.shield then stepShield(s, now, dt) end
 		if s.hold then stepHold(s, now, dt) end
 		if s.bleed then stepWound(s, now, dt) end
+		if s.lift then stepLift(s, now) end
+		if s.down then
+			if now > s.down.till then rise(s, false, now) elseif s.hum.Health > 1 then s.hum.Health = 1 end -- la vie ne remonte pas au sol
+		end
 	end
 	for _, c in clashes do stepClash(c, now) end
 	if Cfg.Later.Clash and #shots > 1 then meet(dt, now) end
@@ -707,6 +772,21 @@ RunService.PreSimulation:Connect(function(dt)
 			end
 		end
 		if used then continue end
+		-- quelqu'un à terre : seul un sort mortel peut encore l'atteindre
+		if Cfg.M1[p.idx].kill then
+			for _, s in states do
+				if not s.down or s == p.owner then continue end
+				local ab, c = b - a, s.root.Position - Vector3.new(0, 2.2, 0)
+				local near = a + ab * math.clamp((c - a):Dot(ab) / ab:Dot(ab), 0, 1)
+				if (near - c).Magnitude < 2.9 then
+					used = true
+					p.touch, p.edge = near, Vector3.zero
+					hitBody(i, p, s, near, -p.dir, now)
+					break
+				end
+			end
+			if used then continue end
+		end
 		-- un mort sur son passage : Delere l'efface, Secarer le tranche. Visé, le sort s'arrête exactement où le joueur l'a mis ; sinon il suffit de passer près du corps
 		local kill = Cfg.M1[p.idx].kill
 		if kill == "Dust" or kill == "Cut" then
@@ -841,7 +921,7 @@ local function dummy(model)
 	s.react = function(kind)
 		tr.Agony:Stop(0.1)
 		for _, n in CLASHES do tr[n]:Stop(0.1) end
-		if not kind then return end
+		if not kind or kind == "Down" then return end
 		if kind == "Clash" then
 			tr.CastDisarm:Stop(0.05)
 			tr[s.pose]:Play(0.08)
@@ -868,7 +948,7 @@ local function dummy(model)
 		local ready = 0
 		s.auto = function(p, pos, now)
 			local to = s.root.Position - pos
-			if now < ready or now < s.stun or to.Magnitude > p.speed * 0.13 + 3 or to.Unit:Dot(p.dir) < 0.9 then return end
+			if s.down or now < ready or now < s.stun or to.Magnitude > p.speed * 0.13 + 3 or to.Unit:Dot(p.dir) < 0.9 then return end
 			ready = now + 0.55
 			s.root.CFrame = CFrame.lookAlong(s.root.Position, (-p.dir * Vector3.new(1, 0, 1)).Unit)
 			s.parryAt = 0
@@ -882,7 +962,7 @@ local function dummy(model)
 				for _, o in states do
 					if o.player and o.pending and type(o.pending.idx) == "string" and not o.answered and (o.root.Position - s.root.Position).Magnitude < 60 then target = o end
 				end
-				if not target or s.clash then continue end
+				if not target or s.clash or s.down then continue end
 				target.answered = true -- une réponse par sort
 				task.delay(1, function() target.answered = nil end)
 				local flat = Vector3.new(target.root.Position.X, s.root.Position.Y, target.root.Position.Z)
@@ -912,7 +992,7 @@ local function dummy(model)
 						if d < best then target, best = o, d end
 					end
 				end
-				if not (target and alive) then continue end
+				if not (target and alive) or s.down then continue end
 				local flat = Vector3.new(target.root.Position.X, s.root.Position.Y, target.root.Position.Z)
 				s.root.CFrame = CFrame.lookAt(s.root.Position, flat)
 				s.mana = MANA.max

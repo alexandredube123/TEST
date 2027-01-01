@@ -12,7 +12,7 @@ RPG de sorciers, Angleterre 1981. Personnages R6.
 | ReplicatedStorage/WZ/Art | numéros et tailles des images de l'interface |
 | ReplicatedStorage/WZ/Hud | vie, mana et cases de sorts |
 | ReplicatedStorage/WZ/Grimoire | interface du grimoire ouvert (touche H) |
-| ReplicatedStorage/WZ/Duel | écran du clash de sorts (éteint) |
+| ReplicatedStorage/WZ/Duel | écran du clash de sorts, souris qui tire les fils |
 | ServerScriptService/Boutique | le marchand de The Wanders |
 | StarterPlayer/StarterPlayerScripts/WandMenu | choisir sa baguette |
 | ReplicatedStorage/WZ/SpellFX | effets des sorts |

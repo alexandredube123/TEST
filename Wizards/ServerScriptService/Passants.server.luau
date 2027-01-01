@@ -78,11 +78,19 @@ local function live(slot)
 	local back -- il revient sur ses pas
 	rig:GetAttributeChangedSignal("Reacted"):Connect(function()
 		local kind = rig:GetAttribute("React")
+		if rig:GetAttribute("Down") then return end
 		held = kind == "Agony"
 		if held then agony:Play(0.05) else agony:Stop(0.1) end
 		if kind and not held then hits[rng:NextInteger(1, 2)]:Play(0.05) end
 		scared = os.clock() + 9
 		if kind then hum:MoveTo(root.Position) end
+	end)
+	-- mis à terre : il ne marche plus ; relevé, il s'enfuit
+	rig:GetAttributeChangedSignal("Down"):Connect(function()
+		held = rig:GetAttribute("Down") ~= nil
+		agony:Stop(0.1)
+		hum:MoveTo(root.Position)
+		scared = os.clock() + (if held then 20 else 9.5)
 	end)
 	hum.Died:Once(function() alive = false end)
 

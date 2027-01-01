@@ -146,6 +146,13 @@ local C = {
 		Secarer = { name = "Secarer", text = "One flat blade. It cuts a body in two exactly where it lands, living or dead. Jump over it, or pray your shield holds.", anim = "CastSecarer", cast = 0.5, len = 1.25, speed = 112, radius = 0.45, size = 1, mana = 75, cooldown = 50, life = 0.62, heavy = 0, mad = 5, kill = "Cut", color = Color3.fromRGB(196, 26, 34),
 			blade = { width = 7, tilt = { 0 }, up = 2.1, down = 2.9 } },
 	},
+	-- mise à terre (d'après Kagura) : les dégâts normaux ne tuent jamais, seuls les sorts mortels (kill) le font
+	Down = {
+		time = 7, -- secondes au sol avant de se relever tout seul
+		rise = 1.07, crawl = 4.2, -- durée du geste pour se lever ; vitesse en rampant
+		reach = 7, lift = 1.7, liftAt = 1.25, -- B : distance pour relever quelqu'un, durée du geste, moment où l'autre est debout
+		health = 0.35, helped = 0.6, -- part de vie rendue : tout seul, ou aidé
+	},
 	Corpse = 25, -- secondes avant qu'un mannequin ou un passant mort revienne
 	-- critique (touche R) : un gros sort lent à partir, impossible à parer. On l'esquive, ou Protego l'arrête et se brise. punish : dégâts multipliés si la cible est déjà sonnée. quick : vitesse du geste juste après une parade réussie
 	-- (il est ajouté aux sorts plus bas, sans prendre de case)
@@ -156,7 +163,7 @@ local C = {
 		fastest = 15, -- clics comptés par seconde, au maximum : un logiciel de clic ne sert à rien
 		time = 4.5, reach = 3.2, near = 6, far = 90, -- durée maximum ; à quelle distance deux sorts s'accrochent ; distance entre les deux sorciers
 		together = 0.45, -- deux sorts commencés à moins de ça l'un de l'autre se bloquent, même de près
-		fling = { after = 0.6, sweep = 0.12, window = 0.16 }, -- coup de souris qui dévie tout : pas avant « after » secondes ; part de la largeur de l'écran à traverser, en « window » secondes
+		fling = { after = 0.6, sweep = 0.17, slack = 0.7, grip = 0.15 }, -- tirer les fils avec la souris jusqu'à ce qu'ils cassent : pas avant « after » secondes ; part de la largeur de l'écran à parcourir ; vitesse à laquelle ils se détendent ; sensibilité de la caméra pendant ce temps, souris verrouillée
 		power = 0.9, tie = 0.05, -- part des dégâts des deux sorts prise par le perdant ; écart sous lequel il y a égalité
 	},
 	-- les baguettes de la boutique : aucune différence de force, seulement l'allure

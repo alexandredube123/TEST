@@ -283,7 +283,7 @@ function M.unhold(caster)
 	table.insert(spare, l)
 end
 -- éclair en zigzag entre deux points
-local function zigzag(l, a, b, thin)
+local function zigzag(l, a, b, thin, bow) -- bow : point vers lequel le fil se courbe
 	local way = b - a
 	if way.Magnitude < 0.05 then way = Vector3.yAxis * 0.05 end
 	local cf = CFrame.lookAlong(a, way)
@@ -291,13 +291,21 @@ local function zigzag(l, a, b, thin)
 		for i, at in list do
 			local x = (i - 1) / (JOINTS - 1)
 			local wide = math.sin(math.pi * x) * (0.18 + 0.018 * way.Magnitude) * (if s == 2 then 1.6 else 1) * thin
-			at.WorldPosition = a + way * x + cf.RightVector * rng:NextNumber(-wide, wide) + cf.UpVector * rng:NextNumber(-wide, wide)
+			local on = if bow then a:Lerp(bow, x):Lerp(bow:Lerp(b, x), x) else a + way * x
+			at.WorldPosition = on + cf.RightVector * rng:NextNumber(-wide, wide) + cf.UpVector * rng:NextNumber(-wide, wide)
 		end
+	end
+end
+-- épaisseur d'un lien : 1 = normale ; tendu, il s'amincit
+local function girth(l, k)
+	for i, z in l.beams do
+		local w = (if i % 2 == 1 then 0.62 else 0.13) / (if i <= #l.beams / 2 then 1 else 2) * k
+		z.Width0, z.Width1 = w, w
 	end
 end
 
 -- ---------- clash : deux éclairs qui se poussent, et une boule de lumière là où ils se touchent
-local duels = {}
+local duels, snaps = {}, {}
 function M.clash(key, a, b, idxA, idxB)
 	local d = { a = a, b = b, x = 0.5, show = 0.5, next = 0, flash = 0, kick = 0, la = table.remove(spare) or newLink(), lb = table.remove(spare) or newLink() }
 	d.ca, d.cb = Cfg.M1[idxA].color or COLOR.own, Cfg.M1[idxB].color or COLOR.foe
@@ -318,6 +326,7 @@ function M.unclash(key, winner, loser)
 	duels[key] = nil
 	for _, l in { d.la, d.lb } do
 		for _, z in l.beams do z.Enabled = false end
+		girth(l, 1)
 		table.insert(spare, l)
 	end
 	local body = loser and loser:FindFirstChild("Torso")
@@ -328,7 +337,41 @@ function M.unclash(key, winner, loser)
 		M.impact(d.at, Vector3.yAxis, "Disarm", WHITE)
 	end
 end
+-- trop tendus, les deux fils cassent : chaque bout fouette l'air et s'éteint
+function M.snap(key, across)
+	local d = duels[key]
+	if not d then return end
+	duels[key] = nil
+	local p = d.at or d.a:GetPivot().Position:Lerp(d.b:GetPivot().Position, 0.5)
+	for i, l in { d.la, d.lb } do
+		local char = if i == 1 then d.a else d.b
+		local tip = tipOf(char) or p
+		table.insert(snaps, { l = l, char = char, p = p, t = os.clock(), v = across.Unit * 30 + (tip - p) * 2.6 + Vector3.new(0, 9, 0) })
+	end
+	for _, c in { d.ca, d.cb } do M.impact(p, across.Unit, "Disarm", c) end
+	M.impact(p, Vector3.yAxis, "Ready", WHITE)
+end
+local function stepSnaps(now, dt)
+	for i = #snaps, 1, -1 do
+		local s = snaps[i]
+		local x = (now - s.t) / 0.34
+		local tip = tipOf(s.char)
+		if x >= 1 or not tip then
+			for _, z in s.l.beams do z.Enabled = false end
+			girth(s.l, 1)
+			table.insert(spare, s.l)
+			table.remove(snaps, i)
+			continue
+		end
+		s.v += Vector3.new(0, -46, 0) * dt
+		s.p = (s.p + s.v * dt):Lerp(tip, 1 - math.exp(-7 * x * dt))
+		girth(s.l, (1 - x) ^ 0.7)
+		zigzag(s.l, tip, s.p, 2.6, tip:Lerp(s.p, 0.5) + Vector3.new(0, 2.4 * math.sin(x * 9), 0))
+	end
+end
+local function pullOf(char) return char:GetAttribute("PullLocal") or char:GetAttribute("Pull") or 0 end
 local function stepDuels(now, dt)
+	stepSnaps(now, dt)
 	for key, d in duels do
 		local a, b = tipOf(d.a), tipOf(d.b)
 		if not a or not b or not d.a.Parent or not d.b.Parent then
@@ -337,14 +380,28 @@ local function stepDuels(now, dt)
 		end
 		d.show += (d.x - d.show) * (1 - math.exp(-9 * dt))
 		d.kick *= math.exp(-5 * dt)
+		-- la souris tire le point de rencontre sur le côté : un ressort un peu mou, qui tremble quand il est près de casser
+		local want = math.clamp(pullOf(d.a) - pullOf(d.b), -1.15, 1.15) -- ils se font face : leur droite est opposée
+		d.bendV = ((d.bendV or 0) + (want - (d.bend or 0)) * 420 * dt) * math.exp(-24 * dt)
+		d.bend = (d.bend or 0) + d.bendV * dt
+		local tense = math.min(math.abs(d.bend), 1)
 		if now < d.next then continue end
 		d.next = now + 0.033
 		local p = a:Lerp(b, 0.06 + 0.88 * d.show) + Vector3.new(0, rng:NextNumber(-0.12, 0.12), 0)
+		local way = b - a
+		local across = way:Cross(Vector3.yAxis)
+		across = if across.Magnitude > 0.1 then across.Unit else Vector3.xAxis -- la droite de « a »
+		local far = math.min(2.2 + 0.2 * way.Magnitude, 7.5) * d.bend
+		p += across * far + Vector3.new(0, 0.9 * tense + rng:NextNumber(-0.3, 0.3) * tense ^ 3, 0)
 		d.at = p
-		zigzag(d.la, a, p, 1 + d.kick)
-		zigzag(d.lb, b, p, 1 + d.kick)
+		local thin = 1 + d.kick + 1.5 * tense ^ 3
+		for i, l in { d.la, d.lb } do
+			local from = if i == 1 then a else b
+			zigzag(l, from, p, thin, from:Lerp(p, 0.55) - across * far * 0.2)
+			girth(l, (1 - 0.5 * tense) * (if tense > 0.7 and rng:NextNumber() < (tense - 0.6) * 0.8 then 0.25 else 1)) -- il s'amincit, puis grésille juste avant de casser
+		end
 		if now > d.flash then
-			d.flash = now + 0.09
+			d.flash = now + 0.09 - 0.05 * tense
 			M.impact(p, if rng:NextNumber() < 0.5 then (a - p).Unit else (b - p).Unit, "Clash", if rng:NextNumber() < 0.5 then d.ca else d.cb)
 		end
 	end
